@@ -1,3 +1,7 @@
-Version: 1.77.0
-• New tick under the note: "Remember this note for <shop>". It is on at first. For shops like Amazon or Blinkit, where you buy something different each time, untick it. Spends then stops filling in the last note for that shop. It still remembers the category.
-• The eye button on the home-screen widget now shows your figures with a short buzz. The widget does not jump any more.
+Version: 1.78.0
+• Ignored bank alerts no longer come back. Tap "Always ignore" to stop alerts for one shop.
+• The "Remember this note" tick now always shows when you review a bank alert.
+• Spends finds more card payments and reads more shop names from your bank SMS.
+• Repeating entries are no longer added twice, or for months when you paused them.
+• Your phone's Google backup no longer copies Spends data. To change phones, use the backup in Spends.
+• Stability improvements.

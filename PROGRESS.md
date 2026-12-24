@@ -3,49 +3,34 @@
 Live state pointer. Update this at every phase/release boundary. Read `CONTEXT.md` first
 for how the project works.
 
-## In progress: launch readiness (24 Dec 2026, branch `land/launch-readiness`)
+## Last chat: launch readiness (24 Dec 2026), shipped as v1.78.0
 Chat compacts at 40% now; after it, read these notes before saying we never discussed or he never approved something.
-Owner, 24 Dec 2026: "Get this Spends app ready for launch.. Audit - fix any issues - improve in anyway", then "take full
-ownership and take all decisions". That is NOT a release word: no version bump, no tag, no merge that ships, until he says "release".
-Causes found (measured on his local SMS backup, 6,232 detected payments; the backup stays on this laptop):
-- **Remember-note tick missing on Review & add**: the tick needs a shop name, and 3,245 of 6,232 alerts gave none (IDFC
-  "NAME credited", "Axis Card ... Snapay Avl Lmt", OneCard, SBI e-mandate). Fix: read those names; show the tick on every
-  capture; follow the shop box when it is typed or changed.
-- **Ignore comes back**: (a) nothing stored that one alert was ignored; the repost guard is memory only, so after the phone
-  stops Spends the same chat repost asks again; (b) three ignores needed, counted per exact raw shop text and sender header.
-  Fix: `IgnoredAlerts` (saved), tidy shop key + institution, silence at 2, new "Always ignore" button when a shop is known.
-- **SMS**: 95 real ICICI card spends dropped as adverts ("missed call" in the EMI footer). Many big Indian banks not in the
-  sender list (Kotak, SBI account, BOB, Canara, Union ...). IndusInd EMI reminders counted as spends.
-Check any parser change old-vs-new on the backup: no amount or direction may move on a real alert.
-Two read-only audit helpers (money/data, privacy/policy/first use) started 24 Dec; their finds are fixed on this branch.
-
-Python port of old and new parser + diff: scratchpad `w/` (sp.py, new.py, diff.py). Result: 95 spends recovered, 1,018 more shop
-names, 0 changes to amount, direction, last4 or ref.
-**State 24 Dec, noon:** done and on main at e6c12f2. Cloud run green (585 tests, 0 failed), debug build green, pictures 04 and 08 read.
-Not tried on a real phone. NOT released: waits for his word "release". Privacy page (docs/index.html) goes live WITH the release
-(Worker `spends-privacy`). Play Console, read live 24 Dec: 2 of 12 testers opted in, so production stays locked; no policy issue on Spends.
+Owner, 24 Dec 2026: "Get this Spends app ready for launch.. Audit - fix any issues - improve in anyway", "take full ownership and take
+all decisions", then "Release". Any parser change is compared old against new on his local SMS backup first (stays on this laptop).
+Play Console, read live 24 Dec: 2 of 12 testers opted in, so production stays locked; no policy issue on Spends.
 Not done on purpose: importing Spends' own export drops the second note and split parts; a paused fixed-count rule keeps its end date;
 editing a rule with "all, incl. past" does not turn old expenses into income; settings do not move phone to phone (older).
 
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.
-Launch-readiness batch (24 Dec 2026, on main):
-- **Ignore works.** An ignored alert never asks again. Ignore a shop twice, or tap the new "Always ignore" button once, and Spends
-  stops asking about it; its payments wait quietly in the review list. Undo: Settings > Silenced alerts. A payment that only looks
-  like an ignored one goes to the review list, never lost.
-- **"Remember this note" is always on Review & add**, also when the bank names no shop, and follows the shop name typed.
-- **SMS reading:** 95 real card spends in his inbox were missed, now found; about 1,000 more shop names; about 86 adverts and
-  notices no longer look like payments; about 20 more Indian bank senders (some names from my own knowledge, not checked on a phone).
-- **Money fixes:** repeating entries never post twice or for paused months; long amounts do not crash; deleting a category does not stop
-  a repeating entry; Excel dates, bank statements and Spends' own export import; Smart Cycle carries the first part-month;
-  a failed automatic backup tries again; the right currency sign in alerts.
-- **Privacy:** the phone's own Google backup no longer gets any Spends data (bank texts were in it). A new phone needs Spends' own
-  backup or a direct phone-to-phone copy. Privacy page, store text and first-use words now say what the app really does.
-- **First use:** no battery question without SMS; a blocked SMS permission shows "Open settings"; repeating entries ask for
-  notifications; turning the phone keeps a half-typed entry; old "App lock" line removed.
+(nothing waiting)
 
 ## Current release
+- **v1.78.0** — versionCode **97**. Owner said "Release" on 24 Dec 2026, 11:01 IST (Play testers + privacy page + store text).
+  - **Ignore works.** An ignored alert never asks again. Ignore a shop twice, or tap the new "Always ignore" button once, and Spends
+    stops asking about it; its payments wait quietly in the review list. Undo: Settings > Silenced alerts. A payment that only looks
+    like an ignored one goes to the review list, never lost.
+  - **"Remember this note" is always on Review & add**, also when the bank names no shop, and follows the shop name typed.
+  - **SMS reading:** 95 real card spends in his inbox were missed, now found; about 1,000 more shop names; about 86 adverts and
+    notices no longer look like payments; about 20 more Indian bank senders (some names from my own knowledge, not checked on a phone).
+  - **Money fixes:** repeating entries never post twice or for paused months; long amounts do not crash; deleting a category does not stop
+    a repeating entry; Excel dates, bank statements and Spends' own export import; Smart Cycle carries the first part-month;
+    a failed automatic backup tries again; the right currency sign in alerts.
+  - **Privacy:** the phone's own Google backup no longer gets any Spends data (bank texts were in it). A new phone needs Spends' own
+    backup or a direct phone-to-phone copy. Privacy page, store text and first-use words now say what the app really does.
+  - **First use:** no battery question without SMS; a blocked SMS permission shows "Open settings"; repeating entries ask for
+    notifications; turning the phone keeps a half-typed entry; old "App lock" line removed.
 - **v1.77.0** — versionCode **96**. Owner said "Release" on 18 Nov 2026, 10:46 IST.
   - **Widget eye no longer bounces** (owner video). The eye opened an invisible screen to buzz, so the launcher
     played its "app opening" animation on the whole widget. Android 13+: the eye is a plain broadcast that buzzes

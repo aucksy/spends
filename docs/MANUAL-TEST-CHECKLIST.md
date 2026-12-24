@@ -758,7 +758,7 @@ the fastest way to see these** — it has ~14 months of data planted to make eac
 
 ---
 
-## Next release — launch readiness (24 Dec 2026)
+## v1.78.0 — launch readiness (24 Dec 2026)
 
 - [ ] ⭐ Bank alert: tap Ignore. It does not come back that day or the next, also after the phone was locked for hours.
 - [ ] ⭐ Tap "Always ignore" for one shop. Its next payment gives no alert but is in the review list. Undo it in Settings > Silenced alerts.
