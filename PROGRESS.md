@@ -21,16 +21,16 @@ Two read-only audit helpers (money/data, privacy/policy/first use) started 24 De
 
 Python port of old and new parser + diff: scratchpad `w/` (sp.py, new.py, diff.py). Result: 95 spends recovered, 1,018 more shop
 names, 0 changes to amount, direction, last4 or ref.
-**State 24 Dec, late morning:** all code is written and reviewed once by two fresh helpers; their finds are fixed. Left: green
-cloud run on the branch, look at the pictures (04, 08), move main to the tested commit, then his word "release".
-Never released by me. Privacy page (docs/index.html) must be put live WITH the release (Worker `spends-privacy`).
+**State 24 Dec, noon:** done and on main at e6c12f2. Cloud run green (585 tests, 0 failed), debug build green, pictures 04 and 08 read.
+Not tried on a real phone. NOT released: waits for his word "release". Privacy page (docs/index.html) goes live WITH the release
+(Worker `spends-privacy`). Play Console, read live 24 Dec: 2 of 12 testers opted in, so production stays locked; no policy issue on Spends.
 Not done on purpose: importing Spends' own export drops the second note and split parts; a paused fixed-count rule keeps its end date;
 editing a rule with "all, incl. past" does not turn old expenses into income; settings do not move phone to phone (older).
 
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.
-Launch-readiness batch (24 Dec 2026, on `land/launch-readiness` until the cloud run is green):
+Launch-readiness batch (24 Dec 2026, on main):
 - **Ignore works.** An ignored alert never asks again. Ignore a shop twice, or tap the new "Always ignore" button once, and Spends
   stops asking about it; its payments wait quietly in the review list. Undo: Settings > Silenced alerts. A payment that only looks
   like an ignored one goes to the review list, never lost.
