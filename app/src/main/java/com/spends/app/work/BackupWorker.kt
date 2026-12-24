@@ -10,7 +10,9 @@ import com.spends.app.data.demo.DemoMode
 import com.spends.app.data.settings.SettingsRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Daily Drive auto-backup (PRD §4.12). Self-gates on the user's toggle. Uses a silently-cached
@@ -39,7 +41,14 @@ class BackupWorker @AssistedInject constructor(
                 is DriveAuthManager.AuthResult.Authorized -> {
                     // At most one automatic upload per 6 hours, even if this worker is re-run in a loop.
                     if (!backupRepository.claimAutoBackupSlot()) return Result.success()
-                    backupRepository.backupNow(auth.accessToken)
+                    try {
+                        backupRepository.backupNow(auth.accessToken)
+                    } catch (e: Exception) {
+                        // It failed cleanly (no signal, say): give the slot back, or every retry would find it
+                        // taken and the day's backup would be skipped in silence.
+                        withContext(NonCancellable) { backupRepository.releaseAutoBackupSlot() }
+                        throw e
+                    }
                     Result.success()
                 }
                 // Background can't show the consent UI — wait until the user grants it interactively.

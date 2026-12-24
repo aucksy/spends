@@ -293,6 +293,11 @@ class BackupRepository @Inject constructor(
         return true
     }
 
+    /** Undo [claimAutoBackupSlot] after an upload that failed with an error, so WorkManager's retry can run. */
+    suspend fun releaseAutoBackupSlot() {
+        context.backupMetaStore.edit { it.remove(LAST_AUTO_ATTEMPT_AT) }
+    }
+
     private suspend fun setLastBackupAt(millis: Long) {
         context.backupMetaStore.edit { it[LAST_BACKUP_AT] = millis }
     }
@@ -382,7 +387,7 @@ private fun SettingsState.toSnapshot() = SnapshotSettings(
     carryForwardEnabled, trashRetentionDays, autoBackupEnabled,
     carryForwardAnchorEpochDay, carryForwardOpeningMinor, hideCapturedInLists,
     autoDarkStartMinute, autoDarkEndMinute, autoBackupMinuteOfDay, smartCycleEnabled,
-    smartCycleResetDay, baseCurrency.code,
+    smartCycleResetDay, baseCurrency.code, followSalaryDate,
 )
 
 private fun SnapshotSettings.toState() = SettingsState(
@@ -404,4 +409,5 @@ private fun SnapshotSettings.toState() = SettingsState(
     smartCycleResetDay = smartCycleResetDay,
     // An unknown/absent code falls back to INR — the currency every pre-v6 backup was written in.
     baseCurrency = AppCurrency.fromCodeOrDefault(baseCurrency),
+    followSalaryDate = followSalaryDate,
 )

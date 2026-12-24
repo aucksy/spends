@@ -67,9 +67,9 @@ fun SilencedAlertsScreen(
         ) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "When you tap \"Ignore\" on the same alert " +
-                    "${SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD} times, Spends stops asking about " +
-                    "it. Those transactions are still saved to your review list — they are never lost, " +
+                "An alert you ignore never comes back. When you ignore the same shop " +
+                    "${SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD} times, or tap \"Always ignore\" once, " +
+                    "Spends stops asking about that shop. Those transactions are still saved to your review list — they are never lost, " +
                     "you just aren't interrupted.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -412,7 +412,12 @@ class TransactionsViewModel @Inject constructor(
             // net is a lambda rather than a parameter: each caller's notion of "before this window"
             // differs, while the guards around it must not.
             fetched
-                .filter { val s = cycleStartOf(it); s in anchorMillis until info.windowStartMillis }
+                .filter {
+                    // On/after the anchor by its own date OR by its cycle: an anchor in mid-cycle must still
+                    // carry the rest of that first cycle (its cycle STARTS before the anchor).
+                    val s = cycleStartOf(it)
+                    s < info.windowStartMillis && (s >= anchorMillis || it.expense.occurredAt >= anchorMillis)
+                }
                 .sumOf { it.signedBalanceContribution() }
         }
         val nextItems = fetched.filter { cycleStartOf(it) == info.nextWindowStartMillis }

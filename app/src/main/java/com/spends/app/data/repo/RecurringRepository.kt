@@ -106,7 +106,13 @@ class RecurringRepository @Inject constructor(
         val anchor = RecurrenceMath.anchorFor(input.frequency, startLocal)
         // Editing must NOT backfill: roll the schedule forward to the first occurrence on/after today
         // so changing the amount/note of an old rule never re-creates its past occurrences.
-        val nextRun = firstRunOnOrAfter(startLocal, DateUtils.toLocalDate(now), input.frequency, interval, anchor)
+        var nextRun = firstRunOnOrAfter(startLocal, DateUtils.toLocalDate(now), input.frequency, interval, anchor)
+        // Today's entry may already be in the book. Rolling back onto it would add it a second time (with the
+        // new amount), so step past the last day this rule really ran.
+        val lastRun = existing.lastRunAt?.let(::ruleDay)
+        while (lastRun != null && !nextRun.isAfter(lastRun)) {
+            nextRun = RecurrenceMath.nextDate(nextRun, input.frequency, interval, anchor)
+        }
         // A CAPPED rule that had auto-finished (active=false, occurrenceLimit>0) comes back to life when
         // edited — e.g. raising an EMI from 12 to 18 occurrences. The immediate materializeDue after save
         // self-corrects: it generates any remaining occurrences, or re-finishes the rule if there are none.
@@ -142,8 +148,22 @@ class RecurringRepository @Inject constructor(
         }
     }
 
-    suspend fun setActive(id: Long, active: Boolean) =
-        dao.setActive(id, active, DateUtils.nowMillis())
+    /**
+     * Pause or resume. Resuming carries on from today: the months it was paused are NOT added, because the
+     * user paused the rule precisely so they would not be.
+     */
+    suspend fun setActive(id: Long, active: Boolean) = db.withTransaction {
+        val now = DateUtils.nowMillis()
+        val rule = dao.getById(id)
+        if (active && rule != null && !rule.active) {
+            val next = firstRunOnOrAfter(
+                ruleDay(rule.nextRunAt), DateUtils.toLocalDate(now), rule.frequency, rule.intervalCount, rule.anchorDay,
+            )
+            dao.update(rule.copy(active = true, nextRunAt = DateUtils.startOfDayMillis(next), updatedAt = now))
+        } else {
+            dao.setActive(id, active, now)
+        }
+    }
 
     suspend fun delete(id: Long) = dao.deleteById(id)
 
@@ -173,7 +193,7 @@ class RecurringRepository @Inject constructor(
                 // its Edit button would open an empty editor.
                 val fromThisRule = mutableListOf<MaterializedTxn>()
                 db.withTransaction {
-                    var date = DateUtils.toLocalDate(rule.nextRunAt)
+                    var date = ruleDay(rule.nextRunAt)
                     var last = rule.lastRunAt
                     var guard = 0
                     // For a capped rule (#8), the last allowed date is the Nth occurrence from the start; we
@@ -229,6 +249,13 @@ class RecurringRepository @Inject constructor(
         }
         created
     }
+
+    /**
+     * The calendar day a stored run time stands for. It is saved as midnight where the phone was that day, so
+     * after flying west the same instant reads as 11 PM the day BEFORE, and the entry landed a day early (and,
+     * for monthly rules, twice). Half a day added gives the right day in any zone up to 12 hours away.
+     */
+    private fun ruleDay(millis: Long): LocalDate = DateUtils.toLocalDate(millis + 12L * 60 * 60 * 1000)
 
     /** The date of a capped rule's FINAL (Nth) occurrence = its start stepped (N-1) times by the cadence. */
     private fun nthOccurrenceDate(rule: RecurringRuleEntity): LocalDate {

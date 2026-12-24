@@ -94,11 +94,11 @@ class CategoryRepository @Inject constructor(
         dao.update(category.copy(excludeFromSpend = exclude))
 
     /**
-     * Delete a category. If any transaction still references it (FK would block a hard delete),
-     * archive it instead so history stays intact. Returns which action happened.
+     * Delete a category. If a transaction, a repeating rule or a waiting alert still uses it, archive
+     * it instead: history stays intact, and a repeating rule keeps running (it used to stop in silence). Returns which action happened.
      */
     suspend fun deleteOrArchive(id: Long): CategoryDeleteResult =
-        if (dao.allocationCount(id) > 0) {
+        if (dao.usageCount(id) > 0) {
             dao.setArchived(id, true)
             CategoryDeleteResult.ARCHIVED
         } else {

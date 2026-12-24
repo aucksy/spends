@@ -13,9 +13,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * .xlsx is a ZIP of XML parts, parsed here with the platform DOM parser (works on both Android and the
  * JVM unit tests). String cells (inline or shared-strings) become String; numeric cells become Double.
  *
- * Note: Excel/Sheets store dates as numeric serials with a number-format; those arrive here as numbers,
- * so a generic .xlsx with serial dates won't parse its date column. The app's own export writes dates
- * as text, so it round-trips cleanly; for arbitrary spreadsheets, .csv is the most reliable path.
+ * Note: Excel/Sheets store dates as day numbers; [GenericAdapter] turns those back into dates.
  */
 object XlsxReader : SpreadsheetReader {
 

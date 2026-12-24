@@ -54,9 +54,24 @@ object CrashLog {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Thread: ${thread.name}")
             appendLine()
-            append(error.stackTraceToString())
+            append(traceOf(error))
         }
         File(context.filesDir, FILE_NAME).writeText(text.take(MAX_CHARS))
+    }
+
+    /**
+     * Class names and code lines only. An exception's own MESSAGE is left out on purpose: it can quote the
+     * value that broke (an amount, a shop, a piece of text), and the screen promises that none of that is here.
+     */
+    internal fun traceOf(error: Throwable): String = buildString {
+        var e: Throwable? = error
+        var depth = 0
+        while (e != null && depth < 8) {
+            appendLine((if (depth == 0) "" else "Caused by: ") + e.javaClass.name)
+            e.stackTrace.forEach { appendLine("    at $it") }
+            e = e.cause
+            depth++
+        }
     }
 
     /** The last recorded crash, or null if the app has not crashed since this was last cleared. */

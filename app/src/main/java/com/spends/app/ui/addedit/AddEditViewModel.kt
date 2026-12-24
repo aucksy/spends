@@ -64,6 +64,8 @@ data class AddEditInitial(
      * order, so last time's note is wrong this time).
      */
     val rememberNote: Boolean? = null,
+    /** True for an alert being reviewed: the tick is always offered, even when the bank named no shop. */
+    val isCapture: Boolean = false,
 )
 
 /**
@@ -266,7 +268,8 @@ class AddEditViewModel @Inject constructor(
                         conversionNote = conversionNoteFor(p.fxCurrency, p.fxAmountMinor, p.fxRateMicros, p.amountMinor),
                         unconvertedForeign = p.isUnconvertedForeign,
                         fxCurrency = p.fxCurrency,
-                        rememberNote = p.merchant?.takeIf { it.isNotBlank() }?.let { captureRepository.noteRememberedFor(it) },
+                        rememberNote = captureRepository.noteRememberedFor(p.merchant),
+                        isCapture = true,
                     )
                 } else {
                     newInitial() // the row was confirmed/rejected elsewhere — fall back to a blank add
@@ -286,7 +289,8 @@ class AddEditViewModel @Inject constructor(
                     conversionNote = conversionNoteFor(it.fxCurrency, it.fxAmountMinor, it.fxRateMicros, it.amountMinor),
                     unconvertedForeign = it.unconvertedForeign,
                     fxCurrency = it.fxCurrency,
-                    rememberNote = it.merchant?.takeIf { m -> m.isNotBlank() }?.let { m -> captureRepository.noteRememberedFor(m) },
+                    rememberNote = captureRepository.noteRememberedFor(it.merchant),
+                    isCapture = true,
                 )
                 }
             }
@@ -316,6 +320,9 @@ class AddEditViewModel @Inject constructor(
         }
     }
 
+    /** The saved "Remember this note" choice for the shop now in the box (it can be typed or corrected). */
+    suspend fun noteRememberedFor(shop: String): Boolean = captureRepository.noteRememberedFor(shop)
+
     fun save(
         amountMinor: Long,
         kind: TxnKind,
@@ -334,7 +341,10 @@ class AddEditViewModel @Inject constructor(
             // The "Remember note" tick is sent ONLY when the user flipped it on this screen. Untouched =
             // null = keep whatever the shop already had — so a tick that merely SHOWS a state (or a shop
             // renamed in the merchant box) can never switch a shop's memory on or off by itself.
-            val loadedTick = _initial.value?.rememberNote
+            // Compared with THIS shop's saved choice, since the shop box may have been typed or corrected.
+            val loadedTick = _initial.value?.rememberNote?.let { loaded ->
+                if (merchant.isBlank()) loaded else captureRepository.noteRememberedFor(merchant)
+            }
             val tickFlip: Boolean? = rememberNote.takeIf { loadedTick != null && it != null && it != loadedTick }
             when {
                 // Confirm a queued capture (#9): keeps TxnSource.SMS + dedupe hash + merchant learning,

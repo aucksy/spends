@@ -117,12 +117,6 @@ fun SettingsScreen(
                 onClick = onOpenData,
             )
 
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "App lock arrives in an upcoming update.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Spacer(Modifier.height(24.dp))
         }
     }

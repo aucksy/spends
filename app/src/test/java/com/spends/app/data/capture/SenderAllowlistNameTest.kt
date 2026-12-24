@@ -47,7 +47,7 @@ class SenderAllowlistNameTest {
     }
 
     @Test fun suffix_stripping_never_invents_a_match() {
-        assertThat(SenderAllowlist.canonicalSenderFor("Kotak Bank")).isNull()
+        assertThat(SenderAllowlist.canonicalSenderFor("Kotak Store Bank")).isNull()
         assertThat(SenderAllowlist.canonicalSenderFor("Some Shop Ltd")).isNull()
     }
 

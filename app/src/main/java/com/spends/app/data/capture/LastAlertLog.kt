@@ -22,6 +22,7 @@ object LastAlertLog {
         ALREADY_IN_SPENDS("already in Spends"),
         ADDED_TO_REVIEW("added to Review"),
         ASKED_YOU("asked you to add it"),
+        YOU_IGNORED_IT("you ignored this one before, so Spends did not ask again"),
         // SMS route only (key [SMS_KEY]).
         NOT_A_PAYMENT("read it, but it was not a payment"),
         PROMPT_BLOCKED("Spends notifications are off, so it went to Review"),

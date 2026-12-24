@@ -132,7 +132,7 @@ fun OnboardingScreen(
             viewModel.enableCaptureAndScan(false) // scan-past lives in Settings now (#2)
             requestNotifThenAdvance()
         } else {
-            step = 2 // continue regardless — detection just won't run if denied
+            step = 3 // no SMS, so the battery question (it only serves SMS) is skipped
         }
     }
     fun hasSmsPermission(): Boolean =
@@ -147,7 +147,7 @@ fun OnboardingScreen(
                 smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS))
             }
         } else {
-            step = 2
+            step = 3
         }
     }
 
@@ -158,6 +158,9 @@ fun OnboardingScreen(
         runCatching { batteryLauncher.launch(intent) }.onFailure { step = 3 }
     }
 
+    // The battery step exists only to keep SMS detection alive; without SMS nobody should be asked.
+    fun goBack() { step = if (step == 3 && !hasSmsPermission()) 1 else step - 1 }
+
     val primaryLabel: String
     val primaryAction: () -> Unit
     var secondaryLabel: String? = null
@@ -166,7 +169,7 @@ fun OnboardingScreen(
         0 -> { primaryLabel = "Get started"; primaryAction = { step = 1 } }
         1 -> {
             primaryLabel = "Enable & continue"; primaryAction = { enableCaptureAndAdvance() }
-            secondaryLabel = "Not now — I'll add manually"; secondaryAction = { step = 2 }
+            secondaryLabel = "Not now — I'll add manually"; secondaryAction = { step = 3 }
         }
         2 -> {
             primaryLabel = "Allow"; primaryAction = { requestBattery() }
@@ -197,7 +200,7 @@ fun OnboardingScreen(
     }
 
     // System back steps backward (and exits from Welcome) — pairs with the header back arrow (#3).
-    BackHandler(enabled = step > 0) { step -= 1 }
+    BackHandler(enabled = step > 0) { goBack() }
 
     // Explicit theme background so the onboarding always sits on the light paper (it doesn't use a
     // Scaffold, so without this it would show the window background — dark on a dark device). The screen
@@ -225,7 +228,7 @@ fun OnboardingScreen(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp).clickable { step -= 1 },
+                            modifier = Modifier.size(22.dp).clickable { goBack() },
                         )
                         Spacer(Modifier.width(12.dp))
                         StepDots(count = 3, current = dotIndex)
@@ -241,7 +244,7 @@ fun OnboardingScreen(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { step += 1 },
+                            modifier = Modifier.clickable { step = 3 },
                         )
                     } else {
                         Spacer(Modifier.size(1.dp)) // keep the dots left-aligned via SpaceBetween
@@ -410,9 +413,10 @@ private fun SmsPermissionStep(
         val infoTag = "rcsInfo"
         val body = buildAnnotatedString {
             append(
-                "The moment a bank SMS arrives, Spends spots the transaction on your phone and notifies you to " +
-                    "add it in one tap — that's why it asks for SMS and notification access. Your messages are " +
-                    "read and parsed on your phone, and nothing is ever sent to us. ",
+                "Spends reads your SMS messages to find bank and card transactions, even when the app is closed. " +
+                    "It then shows a notification, so you can review the transaction and save it. That is why it asks " +
+                    "for SMS access and to send you notifications. Everything is read on your phone, and no message " +
+                    "is ever sent to us or anyone else. ",
             )
             appendInlineContent(infoTag, "(i)")
         }
@@ -441,7 +445,7 @@ private fun SmsPermissionStep(
             badgeBg = MaterialTheme.colorScheme.primaryContainer,
             badgeTint = MaterialTheme.colorScheme.primary, // design glyph is primary teal #0F766E on #CFEEE9
             title = "Auto-detect new SMS",
-            subtitle = "When a bank SMS arrives, get a notification to add the spend in one tap.",
+            subtitle = "When a bank SMS arrives, get a notification to review and save the spend.",
             checked = autoCapture,
             onCheckedChange = onToggleAuto,
         )
@@ -460,7 +464,7 @@ private fun SmsPermissionStep(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Icon(Icons.Filled.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
             Text(
-                "Only money messages are read — OTPs, promos and personal texts are ignored.",
+                "Each new SMS is checked on your phone. Spends uses only bank transactions and ignores OTPs, promos and personal texts.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -472,14 +476,14 @@ private fun SmsPermissionStep(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showRcsInfo = false },
             icon = { Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Some alerts can't be read") },
+            title = { Text("Some alerts are not SMS") },
             text = {
                 Text(
-                    "Some banks send alerts as RCS or TrueCaller “Business Chat” rather than a normal SMS. " +
-                        "No app — including Spends — can read those, so those transactions won't be detected.\n\n" +
-                        "TrueCaller's Business Chat is turned on by the bank, so you can't switch it off.\n\n" +
-                        "RCS you can switch off: in your Messages app, turn off RCS chats. Your bank's alerts then " +
-                        "arrive as a normal SMS, which Spends can detect.",
+                    "Some banks send alerts as RCS chats or Truecaller messages instead of a normal SMS. SMS " +
+                        "detection does not see those.\n\n" +
+                        "Spends can read them from their notifications instead. You can turn that on later in " +
+                        "Settings, under Detect from SMS & notifications.\n\n" +
+                        "Or turn off RCS chats in your Messages app. Your bank's alerts then arrive as normal SMS.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },

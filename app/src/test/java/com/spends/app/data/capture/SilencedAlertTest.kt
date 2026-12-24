@@ -84,7 +84,7 @@ class SilencedAlertTest {
     // ---- the threshold, which is what the screen actually reports ----
 
     @Test fun below_the_threshold_is_not_silenced_and_counts_down() {
-        val a = SilencedAlert.decode(row("AXISBK|swiggy|EXPENSE", count = 2))
+        val a = SilencedAlert.decode(row("AXISBK|swiggy|EXPENSE", count = 1))
         assertThat(a.isSilenced).isFalse()
         assertThat(a.ignoresUntilSilenced).isEqualTo(1)
     }

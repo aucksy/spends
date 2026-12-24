@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Android 12+ backup/transfer rules. Cloud backup keeps the Room DB + preferences; device-to-device
-  transfer is allowed. Raw capture content is never device-backed-up off this device by the app
-  itself; the canonical backup is the user's own Drive appData snapshot (later phase).
+  Android 12+. cloud-backup: NOTHING is uploaded (see backup_rules.xml for why).
+  device-transfer: a direct phone-to-phone copy the user starts is allowed, minus two things. The demo flag
+  would open the new phone in the sandbox. The secure store is locked to THIS phone's hardware key, so a copy
+  can never be opened and would block backups on the new phone.
 -->
 <data-extraction-rules>
-    <!-- The demo-mode flag is excluded from both: restoring a phone whose backup was taken mid-demo would
-         boot straight into the sandbox, leaving the real (intact) data invisible until the user finds the
-         toggle, and destroying anything entered meanwhile at the next demo re-seed. The demo database
-         itself is already excluded, since only spends.db is included. -->
     <cloud-backup>
-        <include domain="database" path="spends.db" />
-        <include domain="sharedpref" path="." />
-        <exclude domain="sharedpref" path="spends_demo.xml" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="spends.db" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="spends_demo.xml" />
+        <exclude domain="sharedpref" path="spends_secure.xml" />
     </device-transfer>
 </data-extraction-rules>

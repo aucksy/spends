@@ -34,7 +34,7 @@ Spends reads these messages only on your phone. It never uploads them. SMS acces
 Smart Cycle counts your money from one salary day to the next. It shows how much of this salary is left, and can carry the leftover into the next cycle.
 
 ▍ Everything else you need
-• Banks & Cards: check balances and card bill due dates in one place
+• Banks & Cards: see what you spent on each card and bank, by billing cycle
 • Split one payment across several categories
 • Type amounts on a built-in calculator
 • Two home-screen widgets: quick add, and a balance that stays hidden until you tap the eye
@@ -48,7 +48,7 @@ Smart Cycle counts your money from one salary day to the next. It shows how much
 No account. No ads. No analytics.
 Spends goes online for only two things, and both stay off until you turn them on:
 • Backup to your own Google Drive. We never see it.
-• Foreign-currency conversion with your own AI key (OpenAI, Groq or Gemini). It asks only the exchange rate, never your transactions. Converted amounts are marked as estimates.
+• Foreign-currency conversion with your own AI key (Anthropic, OpenAI, Groq or Gemini). It asks only the exchange rate, never your transactions. Converted amounts are marked as estimates.
 
 Spends asks for SMS access only to find your bank transaction alerts on your phone. The app works fully without it.
 

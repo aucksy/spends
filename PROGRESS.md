@@ -19,6 +19,27 @@ Causes found (measured on his local SMS backup, 6,232 detected payments; the bac
 Check any parser change old-vs-new on the backup: no amount or direction may move on a real alert.
 Two read-only audit helpers (money/data, privacy/policy/first use) started 24 Dec; their finds are fixed on this branch.
 
+Python port of old and new parser + diff: scratchpad `w/` (sp.py, new.py, diff.py). Result: 95 spends recovered, 1,018 more shop
+names, 0 changes to amount, direction, last4 or ref.
+**Money audit finds to fix on this branch** (helper report, 24 Dec): 1 rule edited on its due day posts twice
+(RecurringRepository.update); 2 un-pausing a rule posts all missed months (setActive); 3 travelling west double-posts (nextRunAt is
+local midnight); 4 long amount crashes (CalculatorEngine.toPositiveMinor/longValueExact, QuickAddSheet currentMinor, CalculatorKeypad
+131); 5 deleting a category a rule/pending row uses kills the rule silently (CategoryRepository ~100: archive instead); 6 Excel
+import: numeric dates and Spends' own export refused (GenericAdapter 51/103), re-import must not double; 7 Smart Cycle
+carry-forward loses the first part-cycle (TransactionsViewModel.buildStateSmartCard + SummaryWidget); 8 failed auto backup not
+retried (BackupWorker slot); 9 currency sign wrong from cold start (RecurringAlarmReceiver, QuickAddActivity, capture);
+10 restore forgets followSalaryDate / salaryDayPending; 11 US dates in import; 12 updateRecurringPast ignores kind change.
+
+
+**Second audit list (privacy, Play policy, first use), 24 Dec 2026** - Ignore + remember-note code is written, not yet compiled.
+Owner words, 24 Dec: "take full ownership and take all decisions .."
+1. Phone's own Google backup uploads the database (raw SMS text) and saved settings: switch it off in both backup files.
+2. Privacy page (docs/index.html) does not say Spends reads other apps' notifications; its top box is wrong about AI.
+3. Listing claims balances and due dates: false. 4. Privacy page + DATA_SAFETY say Drive backups can be deleted in the app: false.
+5. Battery step shown after SMS is declined. 6. SMS disclosure wording is wrong in four places (OnboardingScreen).
+7. Huge amount crash. 8. Rotation loses the add sheet (HomeScreen showQuickAdd). 9. Denied SMS = dead end, needs "Open settings".
+10. Notification permission never asked for manual-only users with a repeating entry. 11. Wrong words: CurrencySettings, App lock, "paste it into chat", listing omits Anthropic. 12. CrashLog saves exception messages.
+
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.

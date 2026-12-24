@@ -1,6 +1,9 @@
 package com.spends.app.ui.capture
 
 import android.Manifest
+import android.provider.Settings
+import android.net.Uri
+import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -72,6 +75,7 @@ fun CaptureSection(
     val lifecycleOwner = LocalLifecycleOwner.current
     var showScan by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var showSmsBlocked by remember { mutableStateOf(false) }
     var showAccessExplainer by remember { mutableStateOf(false) }
     // Survives the trip out to Android's notification-access screen (our activity may be recreated).
     var awaitingAccess by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +102,8 @@ fun CaptureSection(
             requestNotifIfNeeded()
         } else {
             viewModel.permissionDenied()
+            // After two refusals Android stops showing its own question, so the switch looked dead.
+            showSmsBlocked = true
         }
     }
 
@@ -319,8 +325,8 @@ fun CaptureSection(
                         "${state.silencedCount} alert${if (state.silencedCount == 1) "" else "s"} " +
                             "Spends has stopped asking about — tap to switch them back on"
                     } else {
-                        "Nothing silenced. Ignoring the same alert 3 times stops its prompts; " +
-                            "this is where you undo that."
+                        "Nothing silenced. Ignore a shop twice, or tap \"Always ignore\", and Spends stops " +
+                            "asking about it. You can undo that here."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -337,8 +343,8 @@ fun CaptureSection(
             Spacer(Modifier.height(12.dp))
             Text("Spends closed unexpectedly", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "It left a technical note behind. Tap \"Copy crash report\" and paste it into chat — " +
-                    "it holds no transactions, no amounts and no message text, only the names of the " +
+                "It left a technical note behind. To help us fix it, tap \"Copy crash report\" and email it to simpleapps108@gmail.com. " +
+                    "It holds no transactions, no amounts and no message text, only the names of the " +
                     "code that failed, your Android version and your phone model.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -369,6 +375,32 @@ fun CaptureSection(
         state.message?.let { msg ->
             Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 4.dp))
         }
+    }
+
+    if (showSmsBlocked) {
+        AlertDialog(
+            onDismissRequest = { showSmsBlocked = false },
+            title = { Text("Spends can't read your bank SMS yet") },
+            text = {
+                Text(
+                    "To turn this on, open settings, tap Permissions, then SMS, and choose Allow. " +
+                        "You can also keep adding entries by hand.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSmsBlocked = false
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                        )
+                    }
+                }) { Text("Open settings") }
+            },
+            dismissButton = { TextButton(onClick = { showSmsBlocked = false }) { Text("Not now") } },
+        )
     }
 
     if (showAccessExplainer) {

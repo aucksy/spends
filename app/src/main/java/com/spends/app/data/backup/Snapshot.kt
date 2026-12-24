@@ -68,6 +68,8 @@ data class SnapshotSettings(
     // (key, provider, model, pinned rates) is deliberately NOT here: an API key is a personal credential
     // that must not travel inside a restore file.
     val baseCurrency: String = "INR",
+    // Added Dec 2026 ("Follow my salary date"). The default matches the app's own.
+    val followSalaryDate: Boolean = true,
 )
 
 @Serializable

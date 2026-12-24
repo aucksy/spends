@@ -250,7 +250,7 @@ fun QuickAddSheet(
             Spacer(Modifier.height(10.dp))
             AmountDisplay(
                 expr = expr,
-                currentMinor = result?.movePointRight(2)?.longValueExact() ?: 0L,
+                currentMinor = CalculatorEngine.displayMinor(result),
                 kind = kind,
                 caption = if (splitMode) "TOTAL TO SPLIT" else null,
             )

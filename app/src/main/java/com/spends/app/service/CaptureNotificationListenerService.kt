@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import com.spends.app.core.money.Money
 import com.spends.app.data.capture.CaptureNotifier
 import com.spends.app.data.capture.LastAlertLog
 import com.spends.app.data.capture.NotificationCapture
@@ -52,6 +53,7 @@ class CaptureNotificationListenerService : NotificationListenerService() {
         super.onCreate() // Hilt injects here — fields are ready after this line
         scope.launch {
             settingsRepository.settings.collect { s ->
+                Money.displayCurrency = s.baseCurrency // this service often runs with the app itself closed
                 enabled = s.notificationCaptureEnabled
                 watchedPackages = s.notificationCaptureApps
             }
@@ -130,6 +132,7 @@ class CaptureNotificationListenerService : NotificationListenerService() {
         LastAlertLog.looksHidden(c.body) -> LastAlertLog.Reason.HIDDEN_BY_ANDROID
         d == SmsCaptureRepository.NotificationDecision.NOT_TRANSACTION -> LastAlertLog.Reason.NO_AMOUNT
         d == SmsCaptureRepository.NotificationDecision.DUPLICATE -> LastAlertLog.Reason.ALREADY_IN_SPENDS
+        d == SmsCaptureRepository.NotificationDecision.IGNORED_BEFORE -> LastAlertLog.Reason.YOU_IGNORED_IT
         d == SmsCaptureRepository.NotificationDecision.QUEUED -> LastAlertLog.Reason.ADDED_TO_REVIEW
         else -> LastAlertLog.Reason.ASKED_YOU
     }

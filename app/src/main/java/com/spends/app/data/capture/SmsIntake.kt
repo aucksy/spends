@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
+import com.spends.app.core.money.Money
 import com.spends.app.data.demo.DemoMode
 import com.spends.app.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,6 +45,8 @@ class SmsIntake @Inject constructor(
     suspend fun handle(sender: String?, body: String, receivedAt: Long, late: Boolean, mayPrompt: Boolean = true) {
         // Review-only: never auto-add. A parseable bank SMS always prompts the user (Add/Edit/Ignore).
         if (!settings.settings.first().smsCaptureEnabled) return
+        // A text can start the app cold, where nothing has set the user's currency yet.
+        Money.displayCurrency = settings.settings.first().baseCurrency
         val preview = capture.preview(sender, body, receivedAt)
         if (preview == null) {
             // Only a known bank's money-looking text earns a line; an OTP from a shop must not overwrite
@@ -51,6 +54,11 @@ class SmsIntake @Inject constructor(
             if (SenderAllowlist.lookup(sender) != null && LastAlertLog.looksLikeMoney(body)) {
                 record(LastAlertLog.Reason.NOT_A_PAYMENT, sender)
             }
+            return
+        }
+        // Already ignored by the user: never ask again and never queue it. Checked before everything else.
+        if (capture.wasIgnored(preview, body)) {
+            record(LastAlertLog.Reason.YOU_IGNORED_IT, sender)
             return
         }
         // #7: if the user has ignored this exact pattern enough times, stop nagging — drop it

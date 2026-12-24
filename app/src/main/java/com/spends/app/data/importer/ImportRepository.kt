@@ -76,6 +76,14 @@ class ImportRepository @Inject constructor(
         //    the 1st keeps the legacy hash so re-importing earlier-imported data still dedupes (#14).
         val seen = expenseDao.allDedupeHashes().toHashSet()
         val occurrence = HashMap<String, Int>()
+        // Spends' own export put back on the same phone: typed and SMS entries carry no import hash, so the
+        // hash check alone would double the whole book. Match on day + amount + kind, one for one.
+        val alreadyHere = HashMap<Triple<Long, Long, TxnKind>, Int>()
+        if (parsed.isSpendsExport) {
+            expenseDao.getAllExpensesOnce().filter { it.deletedAt == null }.forEach {
+                alreadyHere.merge(Triple(DateUtils.toLocalDate(it.occurredAt).toEpochDay(), it.amountMinor, it.kind), 1, Int::plus)
+            }
+        }
         var imported = 0
         var duplicates = 0
         var processed = 0
@@ -85,6 +93,13 @@ class ImportRepository @Inject constructor(
             db.withTransaction {
                 for (txn in chunk) {
                     processed++
+                    val twin = Triple(DateUtils.toLocalDate(txn.occurredAt).toEpochDay(), txn.amountMinor, txn.kind)
+                    val left = alreadyHere[twin] ?: 0
+                    if (left > 0) {
+                        alreadyHere[twin] = left - 1
+                        duplicates++
+                        continue
+                    }
                     val base = DedupeKey.forImport(txn.occurredAt, txn.amountMinor, txn.categoryName, txn.note, txn.kind)
                     val n = occurrence.getOrDefault(base, 0)
                     occurrence[base] = n + 1

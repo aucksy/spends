@@ -45,20 +45,14 @@ before requesting it.
 
 ## Prominent in-app disclosure (already implemented — reviewers will see it)
 On the SMS onboarding step, before the runtime permission prompt, Spends shows:
-> "The moment a bank SMS arrives, Spends spots the transaction on your phone and notifies you to add it
-> in one tap — that's why it asks for SMS and notification access. Your messages are read and parsed on
-> your phone, and nothing is ever sent to us."
+> "Spends reads your SMS messages to find bank and card transactions, even when the app is closed. It then shows
+> a notification, so you can review the transaction and save it. That is why it asks for SMS access and to send
+> you notifications. Everything is read on your phone, and no message is ever sent to us or anyone else."
 
 (Keep this quote in sync with `OnboardingScreen.kt` — it is the disclosure a Play reviewer will see. It
 was reworded on 2026-07-26 to accommodate the v1.56.0–v1.64.0 AI helper, which was removed in v1.65.0. It
 remains accurate: the AI currency-conversion feature added since sends only an exchange-rate question, so
 nothing derived from a message is sent anywhere.)
-
-⚠️ **Known wording drift, worth fixing in the app before you submit.** That on-screen line says "add it in
-one tap", but the notification's actual buttons are **Review & Add** and **Ignore**, and "Review & Add"
-opens a pre-filled entry the user then saves. The justification text above and the demo-video script below
-both describe the real two-step flow. Reword the app's onboarding line to match (then update this quote),
-so the reviewer never sees the app promise something the video doesn't show.
 
 The step is skippable, and the app works fully without the grant.
 

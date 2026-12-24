@@ -49,8 +49,13 @@ interface CategoryDao {
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
 
-    @Query("SELECT COUNT(*) FROM allocations WHERE categoryId = :categoryId")
-    suspend fun allocationCount(categoryId: Long): Int
+    /** Everything that still needs this category: entries, repeating rules, and alerts waiting for review. */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM allocations WHERE categoryId = :categoryId) + " +
+            "(SELECT COUNT(*) FROM recurring_rules WHERE categoryId = :categoryId) + " +
+            "(SELECT COUNT(*) FROM pending_captures WHERE categoryId = :categoryId)",
+    )
+    suspend fun usageCount(categoryId: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(category: CategoryEntity): Long

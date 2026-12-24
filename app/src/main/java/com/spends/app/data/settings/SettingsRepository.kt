@@ -238,6 +238,9 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.AUTO_DARK_START] = state.autoDarkStartMinute
             prefs[Keys.AUTO_DARK_END] = state.autoDarkEndMinute
             prefs[Keys.SALARY_DAY] = state.salaryCycleStartDay
+            prefs[Keys.FOLLOW_SALARY_DATE] = state.followSalaryDate
+            // The restored book brings its own salary day, so this phone no longer waits for one.
+            prefs.remove(Keys.SALARY_DAY_PENDING)
             prefs[Keys.DEFAULT_LANDING] = state.defaultLanding.name
             prefs[Keys.CARRY_FORWARD] = state.carryForwardEnabled
             prefs[Keys.CARRY_FORWARD_ANCHOR] = state.carryForwardAnchorEpochDay

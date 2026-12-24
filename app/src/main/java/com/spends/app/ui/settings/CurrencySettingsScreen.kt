@@ -81,7 +81,7 @@ fun CurrencySettingsScreen(
                 title = "Convert with AI",
                 subtitle = "When a bank texts you in another currency, work out what it is in " +
                     "${state.baseCurrency.symbol} and show the rate used. Needs your own API key. " +
-                    "This is the only part of Spends that sends anything off your phone.",
+                    "Spends sends only the question \"what is the exchange rate?\", never your transactions.",
                 checked = state.aiConversionEnabled,
                 onChange = viewModel::setAiConversionEnabled,
             )

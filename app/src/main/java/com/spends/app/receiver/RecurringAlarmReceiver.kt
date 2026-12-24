@@ -3,6 +3,7 @@ package com.spends.app.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.spends.app.core.money.Money
 import com.spends.app.core.time.DateUtils
 import com.spends.app.data.repo.RecurringRepository
 import com.spends.app.data.settings.SettingsRepository
@@ -46,6 +47,8 @@ class RecurringAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val s = settings.settings.first()
+                // The app may not have been opened since the phone started: without this the alert shows ₹.
+                Money.displayCurrency = s.baseCurrency
                 val created = recurring.materializeDue(DateUtils.nowMillis())
                 if (created.isNotEmpty() && s.recurringNotifyEnabled) RecurringNotifier.notify(app, created)
                 // Re-arm the next daily run at the (possibly changed) persisted time.

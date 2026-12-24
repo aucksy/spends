@@ -93,7 +93,7 @@ fun HomeScreen(
         }
     }
     // The + opens the fast half-screen quick-add sheet (calculator keypad). Editing still uses the full screen.
-    var showQuickAdd by remember { mutableStateOf(false) }
+    var showQuickAdd by rememberSaveable { mutableStateOf(false) }
     // Search is a compact icon in the timeline's period bar (#2), toggling this shared flag; the
     // Transactions screen owns the actual query text. The bottom nav is just Transactions | Analytics.
     // Search only makes sense on the timeline — clear it if we're on Analytics.

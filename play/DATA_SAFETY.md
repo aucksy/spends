@@ -77,7 +77,7 @@ which carries no user data in any case. On-device data is not in transit.)
 
 **Do you provide a way for users to request that their data be deleted?**
 → **Yes.** Users delete entries in-app (Trash), clear app data / uninstall to wipe everything on-device,
-and delete the Drive backup from within Spends or from Google Drive. (No server-side account exists.)
+and delete the Drive backup in Google Drive (the "Spends Backup" folder). (No server-side account exists.)
 
 ---
 

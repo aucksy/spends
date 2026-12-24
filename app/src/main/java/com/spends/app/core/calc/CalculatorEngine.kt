@@ -99,9 +99,15 @@ object CalculatorEngine {
     /** Plain string of a result for feeding back into the expression after "=" (e.g. 1500.00 -> "1500.5" trimmed). */
     fun format(value: BigDecimal): String = value.stripTrailingZeros().toPlainString()
 
-    /** Convert an evaluated rupee result to integer paise; null if not a positive amount. */
-    fun toPositiveMinor(value: BigDecimal?): Long? =
-        value?.takeIf { it.signum() > 0 }?.movePointRight(2)?.setScale(0, RoundingMode.HALF_UP)?.longValueExact()
+    /** Largest amount the app accepts, in minor units (10,000 crore). Room to add up many without overflow. */
+    val MAX_MINOR: BigDecimal = BigDecimal("10000000000000")
+
+    /** Convert an evaluated rupee result to integer paise; null if not a positive amount, or absurdly large. */
+    fun toPositiveMinor(value: BigDecimal?): Long? = displayMinor(value).takeIf { it > 0 }
+
+    /** Minor units for the live amount line. 0 when empty or too large — never throws, whatever was typed. */
+    fun displayMinor(value: BigDecimal?): Long =
+        value?.movePointRight(2)?.setScale(0, RoundingMode.HALF_UP)?.takeIf { it.abs() <= MAX_MINOR }?.toLong() ?: 0L
 
     /** True when [expr] currently has a trailing operator (used to show the live "= result" hint). */
     fun hasPendingOperation(expr: String): Boolean =

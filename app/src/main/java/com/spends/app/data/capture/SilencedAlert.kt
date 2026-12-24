@@ -68,6 +68,16 @@ data class SilencedAlert(
     companion object {
 
         /**
+         * What a stored key really stands for: bank + tidied shop name + direction. "RAZ*Amul" from HDFCBK and
+         * "AMUL PVT LTD" from HDFCBN are one shop at one bank. With no shop in the alert, the bank stands in.
+         */
+        fun identity(patternKey: String): String {
+            val a = decode(IgnoredPatternEntity(patternKey, 0, 0))
+            val bank = SenderAllowlist.lookup(a.sender)?.name ?: a.sender
+            return "$bank|${MerchantKeys.normalize(a.who) ?: a.who}|${a.kind}"
+        }
+
+        /**
          * Decode a stored row. Never throws and never returns null: an unparseable key still yields a
          * row the owner can SEE and un-silence, because a key this code cannot read is exactly the one
          * that would otherwise stay stuck silencing an alert forever with no way out.

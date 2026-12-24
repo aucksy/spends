@@ -32,6 +32,8 @@ data class ParsedImport(
     val categories: List<ImportedCategory>,
     val issues: List<ImportIssue>,
     val isMonito: Boolean = false,
+    /** Spends' own Excel export: rows already in the book are matched and skipped, never doubled. */
+    val isSpendsExport: Boolean = false,
 ) {
     val count: Int get() = transactions.size
 }

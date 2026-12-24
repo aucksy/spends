@@ -241,11 +241,13 @@ class SummaryWidget : AppWidgetProvider() {
                         val lowerBound = CycleUtils.previousWindow(CycleUtils.windowFor(anchorDate, reset), reset).startMillis()
                         expenses.expensesBetweenOnce(lowerBound, periodStartMillis)
                             .filter {
-                                SmartCardCycle.effectiveWindowStartMillis(
+                                val s = SmartCardCycle.effectiveWindowStartMillis(
                                     it.occurredAt,
                                     smartBillingDays[it.paymentMethodId],
                                     reset,
-                                ) in anchorMillis until periodStartMillis
+                                )
+                                // Same rule as buildStateSmartCard, first part-cycle included.
+                                s < periodStartMillis && (s >= anchorMillis || it.occurredAt >= anchorMillis)
                             }
                             .sumOf { if (it.kind == TxnKind.INCOME) it.amountMinor else -it.amountMinor }
                     }

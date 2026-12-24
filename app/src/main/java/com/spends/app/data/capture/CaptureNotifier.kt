@@ -65,7 +65,7 @@ class CaptureNotifier @Inject constructor(
             TxnKind.INCOME -> "Income "
             TxnKind.EXPENSE -> "Expense "
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             // formatCode, not format: a ringgit alert must not be announced with a rupee sign. A null
             // currencyCode is the ordinary domestic case; formatCode routes that back to the ledger's own
@@ -76,12 +76,20 @@ class CaptureNotifier @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
             .setContentIntent(editIntent(sender, body, receivedAt, notifId, 0, sourceApp))
-            // Two actions only (#8): "Review & Add" opens the editor prefilled (review-then-add, never a
+            // "Review & Add" opens the editor prefilled (review-then-add, never a
             // silent add — matches the user's review-only stance), "Ignore" dismisses. The old silent "Add"
             // broadcast action is gone.
             .addAction(0, "Review & Add", editIntent(sender, body, receivedAt, notifId, 3, sourceApp))
             .addAction(0, "Ignore", broadcast(CaptureActionReceiver.ACTION_IGNORE, sender, body, receivedAt, notifId, 2))
-            .build()
+        // One tap to stop a shop for good. Only when the alert named a shop: without one it would silence
+        // every unnamed alert from that bank. Undo: Settings > Silenced alerts.
+        if (preview.shop != null) {
+            builder.addAction(
+                0, "Always ignore",
+                broadcast(CaptureActionReceiver.ACTION_ALWAYS_IGNORE, sender, body, receivedAt, notifId, 1),
+            )
+        }
+        val notification = builder.build()
 
         return try {
             manager.notify(notifId, notification)

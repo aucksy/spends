@@ -96,6 +96,8 @@ class SmsCaptureRepository @Inject constructor(
         // network call — so no conversion happens here. The prompt therefore shows the alert's OWN
         // currency ("RM250.00"), which is both honest and cheap; conversion happens when the user acts.
         val currencyCode: String? = null,
+        /** The shop, only when the alert named one — "Always ignore" is offered only then. */
+        val shop: String? = null,
     )
 
     // ---- Live capture (notification path) ----
@@ -113,6 +115,7 @@ class SmsCaptureRepository @Inject constructor(
             relaxedHash = relaxedHashOf(parsed, occurredAt, amount, kind),
             refNumber = parsed.refNumber,
             currencyCode = parsed.currencyCode,
+            shop = parsed.merchant?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -284,6 +287,9 @@ class SmsCaptureRepository @Inject constructor(
      *
      * `|` is stripped from [who] so a key always has exactly two separators — which is what lets the
      * one-time cleanup below identify (and delete) the old four-field keys precisely.
+     *
+     * Rows are COMPARED through [SilencedAlert.identity], not by this raw text: one bank uses several sender
+     * names, and one shop arrives with changing prefixes and numbers, so raw keys kept missing each other.
      */
     private fun ignoreKey(sender: String?, parsed: SmsParser.Parsed): String {
         val header = SenderAllowlist.headerOf(sender) ?: sender?.uppercase() ?: ""
@@ -294,20 +300,46 @@ class SmsCaptureRepository @Inject constructor(
         return "$header|$who|${parsed.kind?.name ?: ""}"
     }
 
-    /** Record that the user ignored this exact alert; the count drives suppression (#7). */
-    suspend fun recordIgnore(sender: String?, body: String?, receivedAt: Long) {
-        val parsed = SmsParser.parse(sender, body, receivedAt)
-        if (parsed.result != SmsParser.Result.TRANSACTION) return
-        val key = ignoreKey(sender, parsed)
-        val current = ignoredPatternDao.countFor(key) ?: 0
-        ignoredPatternDao.upsert(IgnoredPatternEntity(key, current + 1, DateUtils.nowMillis()))
+    /** Every stored row that stands for the same shop + bank + direction as [key]. */
+    private suspend fun sameIgnoreRows(key: String): List<IgnoredPatternEntity> {
+        val identity = SilencedAlert.identity(key)
+        return ignoredPatternDao.getAllOnce().filter { SilencedAlert.identity(it.patternKey) == identity }
     }
 
-    /** True once this exact pattern has been ignored enough times to stop posting its live alert (#7). */
+    /**
+     * The user tapped "Ignore" (or, with [always], "Always ignore"). Two separate things happen:
+     *  - this exact alert is remembered in [IgnoredAlerts], so no repost can ever ask about it again;
+     *  - the shop's count goes up. At [IGNORE_SUPPRESS_THRESHOLD] — or at once with [always] — Spends stops
+     *    asking about that shop and puts its later payments quietly in the review list.
+     */
+    suspend fun recordIgnore(sender: String?, body: String?, receivedAt: Long, always: Boolean = false) = captureMutex.withLock {
+        val parsed = SmsParser.parse(sender, body, receivedAt)
+        val amount = parsed.amountMinor
+        val kind = parsed.kind
+        if (parsed.result != SmsParser.Result.TRANSACTION || amount == null || kind == null || body == null) return@withLock
+        val occurredAt = parsed.occurredAt ?: receivedAt
+        IgnoredAlerts.add(
+            context, hashFor(parsed, occurredAt, amount, kind), relaxedHashOf(parsed, occurredAt, amount, kind), body,
+        )
+        val key = ignoreKey(sender, parsed)
+        val rows = sameIgnoreRows(key)
+        val count = rows.sumOf { it.ignoreCount } + 1
+        val newCount = if (always) maxOf(count, IGNORE_SUPPRESS_THRESHOLD) else count
+        db.withTransaction {
+            rows.forEach { ignoredPatternDao.deleteByKey(it.patternKey) } // one row per shop from here on
+            ignoredPatternDao.upsert(IgnoredPatternEntity(key, newCount, DateUtils.nowMillis()))
+        }
+    }
+
+    /** True when the user already tapped Ignore on this very alert (or its SMS / notification twin). */
+    fun wasIgnored(preview: CapturePreview, body: String): Boolean =
+        IgnoredAlerts.contains(context, preview.dedupeHash, preview.relaxedHash, body)
+
+    /** True once this shop has been ignored enough times to stop posting its live alert (#7). */
     suspend fun isPatternSuppressed(sender: String?, body: String?, receivedAt: Long): Boolean {
         val parsed = SmsParser.parse(sender, body, receivedAt)
         if (parsed.result != SmsParser.Result.TRANSACTION) return false
-        return (ignoredPatternDao.countFor(ignoreKey(sender, parsed)) ?: 0) >= IGNORE_SUPPRESS_THRESHOLD
+        return sameIgnoreRows(ignoreKey(sender, parsed)).any { SilencedAlert.decode(it).isSilenced }
     }
 
     /**
@@ -319,14 +351,15 @@ class SmsCaptureRepository @Inject constructor(
         ignoredPatternDao.observeAll().map { rows -> rows.map { SilencedAlert.decode(it) } }
 
     /** Live count of alerts that have gone quiet — drives the settings row's subtitle. */
-    fun observeSilencedCount(): Flow<Int> = ignoredPatternDao.observeSilencedCount(IGNORE_SUPPRESS_THRESHOLD)
+    fun observeSilencedCount(): Flow<Int> = observeSilencedAlerts().map { all -> all.count { it.isSilenced } }
 
     /**
      * Un-silence one pattern: the row is DELETED rather than decremented, so the next ignore starts a
      * fresh count of one. Decrementing to threshold-minus-one would re-silence on the very next ignore,
      * which is the opposite of what "start asking me again" means.
      */
-    suspend fun unsilenceAlert(patternKey: String) = ignoredPatternDao.deleteByKey(patternKey)
+    suspend fun unsilenceAlert(patternKey: String) =
+        sameIgnoreRows(patternKey).forEach { ignoredPatternDao.deleteByKey(it.patternKey) }
 
     /** Un-silence everything — the "start asking me about all of them again" escape hatch. */
     suspend fun unsilenceAllAlerts() = ignoredPatternDao.deleteAll()
@@ -399,7 +432,7 @@ class SmsCaptureRepository @Inject constructor(
     // ---- Notification capture (Phase 4) ----
 
     /** What the listener should do with one notification message. */
-    enum class NotificationDecision { NOT_TRANSACTION, DUPLICATE, QUEUED, PROMPT }
+    enum class NotificationDecision { NOT_TRANSACTION, DUPLICATE, IGNORED_BEFORE, QUEUED, PROMPT }
 
     data class NotificationOutcome(val decision: NotificationDecision, val preview: CapturePreview? = null)
 
@@ -432,8 +465,10 @@ class SmsCaptureRepository @Inject constructor(
         ) {
             return NotificationOutcome(NotificationDecision.DUPLICATE)
         }
+        val preview = preview(sender, body, timestamp) ?: return NotificationOutcome(NotificationDecision.NOT_TRANSACTION)
+        // The user already said no to this very payment. Not asked again, and not queued either.
+        if (wasIgnored(preview, body.orEmpty())) return NotificationOutcome(NotificationDecision.IGNORED_BEFORE)
         if (canPrompt && !isPatternSuppressed(sender, body, timestamp)) {
-            val preview = preview(sender, body, timestamp) ?: return NotificationOutcome(NotificationDecision.NOT_TRANSACTION)
             return NotificationOutcome(NotificationDecision.PROMPT, preview)
         }
         val queued = queueForReview(sender, body, timestamp, sourceApp)
@@ -1261,10 +1296,11 @@ class SmsCaptureRepository @Inject constructor(
             else -> "No new cards or banks found in SMS"
         }
 
-        /** #7: after this many ignores of the SAME alert pattern, stop notifying (queue silently instead).
+        /** #7: after this many ignores of the SAME shop, stop notifying (queue silently instead). Was 3 until
+         *  24 Dec 2026; the owner found that Ignore did nothing he could see.
          *  Public because the "Silenced alerts" screen has to say how close a pattern is to going quiet —
          *  a threshold only this file knows is one the owner can only discover by tripping over it. */
-        const val IGNORE_SUPPRESS_THRESHOLD = 3
+        const val IGNORE_SUPPRESS_THRESHOLD = 2
 
         /**
          * How old an alert may be and still be priced at today's exchange rate.

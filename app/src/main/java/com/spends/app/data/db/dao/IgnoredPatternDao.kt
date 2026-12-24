@@ -13,6 +13,9 @@ interface IgnoredPatternDao {
     @Query("SELECT ignoreCount FROM ignored_patterns WHERE patternKey = :key")
     suspend fun countFor(key: String): Int?
 
+    @Query("SELECT * FROM ignored_patterns WHERE patternKey NOT LIKE '%|%|%|%'")
+    suspend fun getAllOnce(): List<IgnoredPatternEntity>
+
     // REPLACE upsert (avoids SQLite UPSERT, which needs API 30+); the repo reads-then-writes the new count.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(row: IgnoredPatternEntity)
@@ -28,13 +31,6 @@ interface IgnoredPatternDao {
      */
     @Query("SELECT * FROM ignored_patterns WHERE patternKey NOT LIKE '%|%|%|%' ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<IgnoredPatternEntity>>
-
-    /** Live count of patterns that have actually crossed the threshold (see IGNORE_SUPPRESS_THRESHOLD). */
-    @Query(
-        "SELECT COUNT(*) FROM ignored_patterns " +
-            "WHERE ignoreCount >= :threshold AND patternKey NOT LIKE '%|%|%|%'",
-    )
-    fun observeSilencedCount(threshold: Int): Flow<Int>
 
     /** Drop the pre-v1.69.0 amount-bearing keys. Idempotent, so it needs no "have I run yet" flag. */
     @Query("DELETE FROM ignored_patterns WHERE patternKey LIKE '%|%|%|%'")

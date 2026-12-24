@@ -129,7 +129,7 @@ fun AmountKeypadSheet(
 
     val result = CalculatorEngine.evaluate(expr)
     val amountMinor = CalculatorEngine.toPositiveMinor(result)
-    val currentMinor = result?.movePointRight(2)?.longValueExact() ?: 0L
+    val currentMinor = CalculatorEngine.displayMinor(result)
 
     // Live "left to assign" + over-assign guard (#3/#4).
     val leftToAssign = referenceRemaining?.let { it - currentMinor }

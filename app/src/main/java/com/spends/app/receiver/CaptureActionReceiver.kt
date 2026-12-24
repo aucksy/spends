@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 /**
  * Handles the silent actions of a capture prompt notification (REVIEW_PROMPT mode):
  *  - [ACTION_ADD]    persists the parsed transaction (re-parses the carried SMS) without opening the app.
- *  - [ACTION_IGNORE] just dismisses the notification — nothing is saved.
+ *  - [ACTION_IGNORE] dismisses it and remembers the choice, so the same alert never comes back.
+ *  - [ACTION_ALWAYS_IGNORE] also stops all later prompts for that shop.
  * (The "Edit" action launches MainActivity directly via a getActivity PendingIntent, so it isn't here.)
  */
 class CaptureActionReceiver : BroadcastReceiver() {
@@ -49,9 +50,10 @@ class CaptureActionReceiver : BroadcastReceiver() {
             .captureRepository()
 
         when (intent.action) {
-            // #7: learn from the ignore. After enough ignores of the same pattern, SmsReceiver stops
-            // posting its alert and quietly queues it for review instead.
+            // This alert never returns, and after enough ignores of one shop Spends stops asking about that
+            // shop and quietly queues its payments for review instead (#7).
             ACTION_IGNORE -> launchAsync { capture.recordIgnore(sender, body, receivedAt) }
+            ACTION_ALWAYS_IGNORE -> launchAsync { capture.recordIgnore(sender, body, receivedAt, always = true) }
             ACTION_ADD -> launchAsync { capture.captureReturningId(sender, body, receivedAt) }
         }
     }
@@ -70,6 +72,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_ADD = "com.spends.app.capture.ADD"
         const val ACTION_IGNORE = "com.spends.app.capture.IGNORE"
+        const val ACTION_ALWAYS_IGNORE = "com.spends.app.capture.ALWAYS_IGNORE"
         const val EXTRA_SENDER = "sender"
         const val EXTRA_BODY = "body"
         const val EXTRA_RECEIVED_AT = "received_at"

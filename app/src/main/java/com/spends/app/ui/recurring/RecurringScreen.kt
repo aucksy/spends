@@ -1,5 +1,12 @@
 package com.spends.app.ui.recurring
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +126,17 @@ fun RecurringScreen(
         }
     }
 
+    // Someone who skipped SMS was never asked, so their "Notify when added" switch was on and did nothing.
+    val context = LocalContext.current
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askToNotify() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     if (editing) {
         RecurringEditor(
             initial = editTarget,
@@ -126,7 +144,11 @@ fun RecurringScreen(
             paymentState = paymentState,
             onCancel = { editing = false },
             onDelete = editTarget?.let { target -> { viewModel.delete(target.id); editing = false } },
-            onSave = { input, applyToPast -> viewModel.save(input, editTarget?.id, applyToPast); editing = false },
+            onSave = { input, applyToPast ->
+                viewModel.save(input, editTarget?.id, applyToPast)
+                editing = false
+                if (settings.recurringNotifyEnabled) askToNotify()
+            },
         )
         return
     }
@@ -157,7 +179,7 @@ fun RecurringScreen(
             NotifyCard(
                 enabled = settings.recurringNotifyEnabled,
                 minute = settings.recurringNotifyMinute,
-                onToggle = viewModel::setNotifyEnabled,
+                onToggle = { on -> viewModel.setNotifyEnabled(on); if (on) askToNotify() },
                 onTimeClick = { showNotifyTimePicker = true },
             )
             if (rules.isEmpty()) {

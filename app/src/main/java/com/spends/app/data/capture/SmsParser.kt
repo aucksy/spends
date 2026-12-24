@@ -68,7 +68,14 @@ object SmsParser {
         val low = text.lowercase()
 
         // 1) Hard rejects — not a money movement.
-        if (isOtp(low) || isPromo(low) || isEmiConversion(low, text) || isDeclined(low) || isLimitAlert(low) || isFutureMandate(low)) {
+        // A real card spend can end with an EMI advert ("To convert this txn to EMI give a missed call…").
+        // Judge it without that tail, or the advert words throw away the spend (95 real ICICI spends).
+        val spend = hasFreshPointOfSaleSpend(low, text)
+        val judged = if (spend) EMI_ADVERT_TAIL.replace(text, " ") else text
+        val judgedLow = judged.lowercase()
+        if (isOtp(judgedLow) || isPromo(judgedLow) || isEmiConversion(judgedLow, judged) || isDeclined(judgedLow) ||
+            isLimitAlert(judgedLow) || isFutureMandate(judgedLow) || isNotice(judgedLow)
+        ) {
             return ignored
         }
         // 2) Statements / bill-due alerts — extract nothing to log (cycle config is a later phase).
@@ -108,6 +115,8 @@ object SmsParser {
 
     private fun classify(low: String, inst: Institution, isCard: Boolean): Triple<TxnKind, Direction, String?>? {
         val hint = categoryHint(low)
+        // "a/c X is credited for Rs.1 and debited from a/c Y" is money coming IN, though it also says "debited".
+        if (creditedFromOtherAccount.containsMatchIn(low)) return Triple(TxnKind.INCOME, Direction.CREDIT, null)
         val debitWord = low.containsAny("spent", "debited", "debit ", "withdrawn", "purchase", "paid ", "deducted", "spend")
         val creditWord = low.containsAny("credited", "deposited", "received", "credit ")
 
@@ -147,8 +156,20 @@ object SmsParser {
                 Triple(TxnKind.INCOME, Direction.CREDIT, if (salaryRe.containsMatchIn(low)) "Salary" else null)
             }
         }
+        // Short bank wording, tried only when none of the usual words were there: "Sent Rs.100 From HDFC Bank
+        // A/C", "Acct XX123 Dr. INR 260", "A/c XX123 Cr INR 500".
+        if (sentRe.containsMatchIn(low)) return Triple(TxnKind.EXPENSE, Direction.DEBIT, hint)
+        if (low.containsAny("a/c", "acct")) {
+            if (drRe.containsMatchIn(low)) return Triple(TxnKind.EXPENSE, Direction.DEBIT, hint)
+            if (crRe.containsMatchIn(low)) return Triple(TxnKind.INCOME, Direction.CREDIT, null)
+        }
         return null // no clear direction → don't log (avoid false positives)
     }
+
+    private val creditedFromOtherAccount = Regex("\\bis credited (?:for|by|with)\\b.{0,80}\\bdebited from\\b")
+    private val sentRe = Regex("^sent (?:rs|inr|\u20b9)")
+    private val drRe = Regex("\\bdr\\.? ?(?:rs|inr|\u20b9)")
+    private val crRe = Regex("\\bcr\\.? ?(?:rs|inr|\u20b9)")
 
     private val salaryRe = Regex("""\bsal(ary|aries)?\b|\bpayroll\b""")
 
@@ -179,6 +200,35 @@ object SmsParser {
 
     private fun isLimitAlert(low: String) =
         low.contains("credit limit") && low.containsAny("consumed", "% of", "balance limit") && !low.contains("spent")
+
+    private val EMI_ADVERT_TAIL =
+        Regex("\\bto convert this (?:txn|transaction) (?:in)?to emi\\b.*$", RegexOption.IGNORE_CASE)
+
+    /**
+     * Messages that name an amount but move no money: EMI/loan offers waiting for an answer, a mandate being
+     * registered, a payment still to be verified, a declined payment, a changed limit, and "your transfer
+     * reached the beneficiary" (the debit was already alerted, so logging it again as income is wrong twice).
+     * Every line here was read as a payment in a real inbox.
+     */
+    private fun isNotice(low: String): Boolean =
+        NOTICES.any { it.containsMatchIn(low) } ||
+            (low.contains("beneficiary") && low.containsAny("credited", "has received") && !low.contains("debited"))
+
+    private val NOTICES = listOf(
+        Regex("\\btenure\\b"),
+        Regex("\\bspend at .{2,60} in emis\\b"),
+        Regex("\\be-?mandate\\b.{0,120}\\bhas been registered\\b"),
+        Regex("^(?:hi,? )?verify your payment\\b"),
+        Regex("\\bquick cash\\b"),
+        Regex("\\bfee waiver\\b"),
+        Regex("\\b(?:is|has been) declined\\b"),
+        Regex("\\bcould not approve\\b"),
+        Regex("\\bcredit limit\\b.{0,80}\\brevised\\b"),
+        Regex("\\bupi pin setup\\b"),
+        Regex("\\bmaintain sufficient funds\\b"),
+        Regex("\\bemi of (?:rs|inr)\\.? ?[0-9,.]+ (?:is )?due\\b"),
+        Regex("\\bwe have received (?:the|your) payment via (?:neft|imps|rtgs|upi)\\b"),
+    )
 
     /** Future-dated mandate/auto-pay notices ("will be debited/processed") are reminders, not txns. */
     private fun isFutureMandate(low: String) =
@@ -254,6 +304,11 @@ object SmsParser {
 
     private val amountRegex = Regex("(?:rs\\.?|inr|\u20b9)\\s?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", RegexOption.IGNORE_CASE)
 
+    private val bareAmountRegex = Regex(
+        "\\b(?:debited|credited)\\s+(?:by|with|for)\\s+([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s+on\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** An amount plus the currency it was written in ([code] null = rupees / no currency token). */
     data class ParsedMoney(val minor: Long, val code: String?)
 
@@ -315,7 +370,9 @@ object SmsParser {
         amountRegex.find(spendable)?.let { m ->
             return toMinor(m.groupValues[1])?.let { ParsedMoney(it, null) }
         }
-        val m = foreignAmountRegex.find(spendable) ?: return null
+        val m = foreignAmountRegex.find(spendable)
+            // SBI names no currency at all: "A/C X1234 debited by 50.0 on date 01Jan26". Last resort only.
+            ?: return bareAmountRegex.find(spendable)?.let { b -> toMinor(b.groupValues[1])?.let { ParsedMoney(it, null) } }
         val token = m.groupValues[1].trim().uppercase()
         val minor = toMinor(m.groupValues[2]) ?: return null
         return ParsedMoney(minor, FOREIGN_BY_TOKEN[token])
@@ -370,6 +427,8 @@ object SmsParser {
         Regex("\\*{2,}\\s?(\\d{4,5})"),
         Regex("xx+(\\d{4,5})", RegexOption.IGNORE_CASE),
         Regex("card\\s+(\\d{4,5})\\b", RegexOption.IGNORE_CASE),
+        // Last on purpose: only reached where nothing above matched ("A/C *1234", "AC X1234").
+        Regex("\\ba/?c\\s*(?:no\\.?\\s*)?[x*]+\\s?(\\d{4,5})", RegexOption.IGNORE_CASE),
     )
 
     private fun extractLast4(text: String): String? {
@@ -415,15 +474,62 @@ object SmsParser {
             // trailing alternation instead would let "IST Avl Limit: INR 3000.00" capture "Avl Limit: INR 3000".
             Regex("\\bIST\\s+([^.]{2,40}?)\\s+(?:Ref\\b|Avl\\b)", RegexOption.IGNORE_CASE),
         )
-        for (p in patterns) {
-            val m = p.find(body) ?: continue
-            val raw = m.groupValues[1].trim().trim('.', ',', '-', ' ')
-            if (raw.isNotBlank() && raw.length in 2..40 && !raw.matches(Regex("\\d{2}[-/].*")) && looksLikeMerchant(raw)) {
-                return raw
-            }
+        for ((i, p) in patterns.withIndex()) {
+            // Before the "@" rule, which would read the bank handle of "to shop@okaxis" as the shop.
+            if (i == 1) payeeFrom(PAYEE_HANDLE, body)?.let { return it }
+            // Before the plain "to" rule, which would keep SBI's "Refno 123" on the name.
+            if (i == 2) payeeFrom(PAYEE_TRF, body)?.let { return it }
+            payeeFrom(p, body)?.let { return it }
+        }
+        // Layouts none of the rules above can read. Tried last, so no name found before can change.
+        for (p in fallbackMerchantPatterns) {
+            payeeFrom(p, body)?.takeIf { !ENDS_AS_BANK.containsMatchIn(it) && !looksLikeReference(it) }?.let { return it }
         }
         return null
     }
+
+    private fun payeeFrom(p: Regex, body: String): String? {
+        val raw = MERCHANT_TAIL.replace(p.find(body)?.groupValues?.get(1)?.trimName() ?: return null, "").trimName()
+        return raw.takeIf {
+            it.length in 2..40 && !it.matches(Regex("\\d{2}[-/].*")) && looksLikeMerchant(it)
+        }
+    }
+
+    private fun String.trimName(): String = trim().trim('.', ',', '-', ';', ' ')
+
+    private val PAYEE_HANDLE = Regex("\\bto\\s+([A-Za-z0-9._-]{2,40})@[A-Za-z]{2,}", RegexOption.IGNORE_CASE)
+    private val PAYEE_TRF = Regex("\\btrf to\\s+(.{2,40}?)\\s+Ref", RegexOption.IGNORE_CASE)
+    private val MERCHANT_TAIL = Regex("\\s+(?:has been processed|CYBS SI|[0-9]{3,4}-[0-9]{2,}.*)$", RegexOption.IGNORE_CASE)
+    private val ENDS_AS_BANK = Regex("\\bbank\\b.{0,12}$", RegexOption.IGNORE_CASE)
+
+    /** "AXMB231166421396" is a transfer number, not a name. */
+    private fun looksLikeReference(raw: String): Boolean = ' ' !in raw && raw.count { it.isDigit() } >= 6
+
+    private val fallbackMerchantPatterns = listOf(
+        // IDFC UPI: "debited by Rs. 200.00 on 31/10/26; Mr Zaki credited."
+        Regex(";\\s*([^;]{2,40}?)\\s+credited\\b", RegexOption.IGNORE_CASE),
+        // Axis card: "24-10-26 13:01:22 SWIGGY Avl Lmt INR ..."
+        Regex("[0-9]{2}:[0-9]{2}:[0-9]{2}\\s+(?:IST\\s+)?([A-Za-z][^.]{1,39}?)\\s+Avl\\b", RegexOption.IGNORE_CASE),
+        // SBI Card e-mandate, OneCard.
+        Regex("\\bat\\s+(.{2,40}?)\\s+(?:against\\s+E-?mandate|has been processed|with your|using your)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bon\\s+([A-Za-z].{1,39}?)\\s+with your\\b", RegexOption.IGNORE_CASE),
+        // "NACH debit towards X for INR", "towards X UPI Autopay".
+        Regex("\\btowards\\s+(.{2,40}?)\\s+(?:for\\b|UPI\\b|from\\b)", RegexOption.IGNORE_CASE),
+        Regex("\\bECS/[0-9]+/([A-Za-z][^\\s/]+)", RegexOption.IGNORE_CASE),
+        Regex("\\bACH-DR-(.{2,40}?)-[0-9]", RegexOption.IGNORE_CASE),
+        // "INR 199.00 for NETFLIX paid from your ..."
+        Regex("\\bfor\\s+([A-Za-z].{1,39}?)\\s+(?:paid from|transaction\\b)", RegexOption.IGNORE_CASE),
+        // Refunds name the shop after "from" or "by".
+        Regex("\\brefund(?:ed)?\\b.{0,60}?\\b(?:from|by)\\s+(.{2,40}?)\\s+(?:has been|on your|on [0-9]|&)", RegexOption.IGNORE_CASE),
+        Regex("\\bcredited on your .{5,60} from\\s+(.{2,40}?)\\s+on [0-9]", RegexOption.IGNORE_CASE),
+        // "Info: NEFT/IN123/ACME PVT LTD."
+        Regex("\\b(?:NEFT|RTGS|IMPS)/[A-Za-z0-9]+/([A-Za-z][^/.]{1,39}?)(?:\\s+on\\b|\\.|/|$)", RegexOption.IGNORE_CASE),
+        Regex("UPI/[A-Z0-9]+/[0-9]+/([^/]{2,40}?)(?:\\s+Axis\\b|/|$)", RegexOption.IGNORE_CASE),
+        Regex("\\btransfer from\\s+(.{2,40}?)\\s+Ref\\b", RegexOption.IGNORE_CASE),
+        // Canara "from ACME; NEFT:", Union Bank "by MB 6600000000 ACME, Bal".
+        Regex("\\bfrom\\s+([A-Za-z][^;]{1,39}?);", RegexOption.IGNORE_CASE),
+        Regex("\\bby MB [0-9]+\\s+(.{2,40}?),", RegexOption.IGNORE_CASE),
+    )
 
     /**
      * Reject captures that are clearly not a business name: a bare number (a phone or account number —
@@ -435,7 +541,7 @@ object SmsParser {
     private fun looksLikeMerchant(raw: String): Boolean {
         if (raw.none { it.isLetter() }) return false
         val low = raw.lowercase()
-        if (LEADING_ARTICLE.containsMatchIn(low)) return false
+        if (LEADING_ARTICLE.containsMatchIn(low) || NOT_A_NAME.containsMatchIn(low)) return false
         return NON_MERCHANT_PHRASES.none { it in low }
     }
 
@@ -445,6 +551,12 @@ object SmsParser {
      * Card ending 0436", is already caught twice over by [NON_MERCHANT_PHRASES].
      */
     private val LEADING_ARTICLE = Regex("^your\\b")
+
+    /** A clock time, a link, a bank's UPI handle, an amount, a loan, or a title with no name after it. */
+    private val NOT_A_NAME = Regex(
+        "^[0-9]{1,2}:[0-9]{2}|https?:|^(?:ok(?:axis|sbi|icici|hdfcbank)|ybl|ibl|axl)\\b|^(?:inr|rs)\\b|" +
+            "^(?:the |this )?loan\\b|^use it$|\\bfor your\\b|^(?:mr|mrs|ms|of)$",
+    )
 
     /** Bare "account" is deliberately absent — it killed "Amazon Account Services"; "a/c" + the leading
      *  "your" rule cover the wording these alerts actually use. */

@@ -49,6 +49,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +137,7 @@ fun AddEditScreen(
                 ruleExists = ruleExists,
                 ruleEntryCreatedAt = ruleEntryCreatedAt,
                 onOpenRule = onOpenRule,
+                noteRememberedFor = viewModel::noteRememberedFor,
                 onAddCategory = { name, usage, iconKey, onCreated -> viewModel.addCategory(name, usage, iconKey, onCreated) },
                 onSave = { amount, kind, categoryId, merchant, note, occurredAt, paymentMethodId, rememberNote ->
                     viewModel.save(amount, kind, categoryId, merchant, note, occurredAt, paymentMethodId, rememberNote)
@@ -230,6 +233,7 @@ private fun AddEditForm(
     ruleExists: Boolean,
     ruleEntryCreatedAt: Long?,
     onOpenRule: (Long) -> Unit,
+    noteRememberedFor: suspend (String) -> Boolean,
     onAddCategory: (String, CategoryUsage, String?, (Long) -> Unit) -> Unit,
     onSave: (Long, TxnKind, Long, String, String, Long, Long?, Boolean?) -> Unit,
 ) {
@@ -240,6 +244,15 @@ private fun AddEditForm(
     var note by rememberSaveable { mutableStateOf(initial.note) }
     // Null = the tick isn't shown (manual entries; Spends doesn't learn from those).
     var rememberNote by rememberSaveable { mutableStateOf(initial.rememberNote) }
+    // The shop the tick speaks for. When the shop box is typed or corrected, load that shop's own choice.
+    var tickShop by rememberSaveable { mutableStateOf(initial.merchant.trim()) }
+    LaunchedEffect(merchant) {
+        val shop = merchant.trim()
+        if (!initial.isCapture || shop == tickShop) return@LaunchedEffect
+        delay(300) // wait for a pause in typing
+        rememberNote = noteRememberedFor(shop)
+        tickShop = shop
+    }
     var occurredAt by rememberSaveable { mutableStateOf(initial.occurredAt) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAddCategory by remember { mutableStateOf(false) }
@@ -390,23 +403,31 @@ private fun AddEditForm(
         // "Remember note" tick, right under the note (18 Nov 2026): on by default. Untick it for shops
         // like Amazon or Blinkit, where every order is a different thing — Spends then stops filling in
         // last time's note for that shop (the category is still remembered). Tick it again to undo.
-        // Hidden once the shop name is changed: the tick shows the LOADED shop's setting, so it would lie
-        // about a different shop. (Untouched, the save keeps each shop's own setting anyway.)
-        rememberNote?.takeIf { merchant.trim() == initial.merchant.trim() }?.let { remembered ->
-            val shop = merchant.trim()
+        // While reviewing an alert it is ALWAYS here (24 Dec 2026): about half of real bank texts name no shop,
+        // and the tick was simply missing then. With no shop it says what to do; once a shop is typed it
+        // speaks for that shop. On a saved row it still hides when the shop is changed.
+        val shop = merchant.trim()
+        rememberNote?.takeIf { initial.isCapture || shop == initial.merchant.trim() }?.let { remembered ->
+            val canRemember = shop.isNotEmpty()
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .toggleable(value = remembered, role = Role.Checkbox, onValueChange = { rememberNote = it })
+                    .toggleable(
+                        value = remembered && canRemember,
+                        enabled = canRemember,
+                        role = Role.Checkbox,
+                        onValueChange = { rememberNote = it; tickShop = shop },
+                    )
                     .padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = remembered, onCheckedChange = null)
+                Checkbox(checked = remembered && canRemember, onCheckedChange = null, enabled = canRemember)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = if (shop.isNotEmpty()) "Remember this note for $shop" else "Remember this note for this shop",
+                    text = if (canRemember) "Remember this note for $shop" else "To remember this note, add the merchant name",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = if (canRemember) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                 )
             }
@@ -444,7 +465,8 @@ private fun AddEditForm(
                 val a = amountMinor ?: return@Button
                 val c = selectedCategoryId ?: return@Button
                 val pmId = if (kind == TxnKind.EXPENSE) selectedPaymentMethodId else null
-                val tick = rememberNote.takeIf { merchant.trim() == initial.merchant.trim() }
+                // Only a tick that speaks for the shop in the box is sent (null = keep that shop's own choice).
+                val tick = rememberNote.takeIf { merchant.isNotBlank() && merchant.trim() == tickShop }
                 onSave(a, kind, c, merchant, note, occurredAt, pmId, tick)
             },
             enabled = canSave,
