@@ -607,6 +607,46 @@ class StoreScreenshotsTest {
         }
     }
 
+    /**
+     * Not a store picture: the owner's bug of 24 Dec 2026. A bank alert that names no shop must still show the
+     * remember-note line. It was missing, and about half of real alerts name no shop.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun shot_08_review_and_add_without_a_shop() = runAndroidComposeUiTest<ComponentActivity> {
+        val f = fixture()
+        try {
+            val dao = f.db.pendingCaptureDao()
+            val id = runBlocking {
+                val row = dao.getAllOnce().first()
+                dao.insert(row.copy(id = 0, merchant = null, dedupeHash = "no-shop"))
+            }
+            val vm = AddEditViewModel(
+                savedStateHandle = SavedStateHandle(mapOf<String, Any?>(Routes.ARG_PENDING_ID to id)),
+                expenseRepository = f.expenses,
+                categoryRepository = f.categories,
+                captureRepository = f.capture,
+                paymentMethodRepository = f.paymentMethods,
+                settingsRepository = f.settings,
+                recurringRepository = f.recurring,
+                captureDraftStore = CaptureDraftStore(),
+            )
+            setContent {
+                SpendsTheme(themeMode = ThemeMode.LIGHT) {
+                    AddEditScreen(onDone = {}, viewModel = vm)
+                }
+            }
+            awaitAny("Review & add")
+            // waitUntil (not awaitAny): this one must turn the run red when the line is missing.
+            waitUntil(timeoutMillis = 15_000) {
+                onAllNodesWithText("To remember this note, add the merchant name").fetchSemanticsNodes().isNotEmpty()
+            }
+            shoot("08-review-and-add-no-shop")
+        } finally {
+            f.db.close()
+        }
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun shot_05_category_detail() = runAndroidComposeUiTest<ComponentActivity> {

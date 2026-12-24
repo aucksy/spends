@@ -69,7 +69,8 @@ fun SilencedAlertsScreen(
             Text(
                 "An alert you ignore never comes back. When you ignore the same shop " +
                     "${SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD} times, or tap \"Always ignore\" once, " +
-                    "Spends stops asking about that shop. Those transactions are still saved to your review list — they are never lost, " +
+                    "Spends stops asking about that shop. If the bank names no shop, it takes " +
+                    "${SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD_NO_SHOP} times. Those transactions are still saved to your review list — they are never lost, " +
                     "you just aren't interrupted.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

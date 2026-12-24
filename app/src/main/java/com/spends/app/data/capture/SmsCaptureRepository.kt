@@ -312,28 +312,31 @@ class SmsCaptureRepository @Inject constructor(
      *  - the shop's count goes up. At [IGNORE_SUPPRESS_THRESHOLD] — or at once with [always] — Spends stops
      *    asking about that shop and puts its later payments quietly in the review list.
      */
-    suspend fun recordIgnore(sender: String?, body: String?, receivedAt: Long, always: Boolean = false) = captureMutex.withLock {
+    suspend fun recordIgnore(sender: String?, body: String?, receivedAt: Long, always: Boolean = false) {
         val parsed = SmsParser.parse(sender, body, receivedAt)
         val amount = parsed.amountMinor
         val kind = parsed.kind
-        if (parsed.result != SmsParser.Result.TRANSACTION || amount == null || kind == null || body == null) return@withLock
+        if (parsed.result != SmsParser.Result.TRANSACTION || amount == null || kind == null || body == null) return
         val occurredAt = parsed.occurredAt ?: receivedAt
+        // Before the lock on purpose: a running scan can hold it longer than Android lets this broadcast live.
         IgnoredAlerts.add(
             context, hashFor(parsed, occurredAt, amount, kind), relaxedHashOf(parsed, occurredAt, amount, kind), body,
         )
         val key = ignoreKey(sender, parsed)
-        val rows = sameIgnoreRows(key)
-        val count = rows.sumOf { it.ignoreCount } + 1
-        val newCount = if (always) maxOf(count, IGNORE_SUPPRESS_THRESHOLD) else count
-        db.withTransaction {
-            rows.forEach { ignoredPatternDao.deleteByKey(it.patternKey) } // one row per shop from here on
-            ignoredPatternDao.upsert(IgnoredPatternEntity(key, newCount, DateUtils.nowMillis()))
+        captureMutex.withLock {
+            val rows = sameIgnoreRows(key)
+            val count = rows.sumOf { it.ignoreCount } + 1
+            val newCount = if (always) maxOf(count, IGNORE_SUPPRESS_THRESHOLD) else count
+            db.withTransaction {
+                rows.forEach { ignoredPatternDao.deleteByKey(it.patternKey) } // one row per shop from here on
+                ignoredPatternDao.upsert(IgnoredPatternEntity(key, newCount, DateUtils.nowMillis()))
+            }
         }
     }
 
-    /** True when the user already tapped Ignore on this very alert (or its SMS / notification twin). */
-    fun wasIgnored(preview: CapturePreview, body: String): Boolean =
-        IgnoredAlerts.contains(context, preview.dedupeHash, preview.relaxedHash, body)
+    /** Did the user already tap Ignore on this alert, or on one that may be its twin? */
+    fun ignoredBefore(preview: CapturePreview, body: String): IgnoredAlerts.Match =
+        IgnoredAlerts.find(context, preview.dedupeHash, preview.relaxedHash, body)
 
     /** True once this shop has been ignored enough times to stop posting its live alert (#7). */
     suspend fun isPatternSuppressed(sender: String?, body: String?, receivedAt: Long): Boolean {
@@ -467,8 +470,9 @@ class SmsCaptureRepository @Inject constructor(
         }
         val preview = preview(sender, body, timestamp) ?: return NotificationOutcome(NotificationDecision.NOT_TRANSACTION)
         // The user already said no to this very payment. Not asked again, and not queued either.
-        if (wasIgnored(preview, body.orEmpty())) return NotificationOutcome(NotificationDecision.IGNORED_BEFORE)
-        if (canPrompt && !isPatternSuppressed(sender, body, timestamp)) {
+        val ignored = ignoredBefore(preview, body.orEmpty())
+        if (ignored == IgnoredAlerts.Match.SAME) return NotificationOutcome(NotificationDecision.IGNORED_BEFORE)
+        if (canPrompt && ignored == IgnoredAlerts.Match.NONE && !isPatternSuppressed(sender, body, timestamp)) {
             return NotificationOutcome(NotificationDecision.PROMPT, preview)
         }
         val queued = queueForReview(sender, body, timestamp, sourceApp)
@@ -533,6 +537,9 @@ class SmsCaptureRepository @Inject constructor(
                 // stance `relaxedNoRefDuplicate` already takes for ref-less captures.
                 val anySourceKeys = liveExpenses
                     .mapTo(HashSet()) { manualKey(it.occurredAt, it.amountMinor, it.kind) }
+                // Texts already waiting in the review list. A better parser gives an old text a new hash; its words
+                // do not change.
+                val waitingTexts = pendingDao.getAllOnce().mapNotNullTo(HashSet()) { it.rawBody?.trim() }
                 // One learned-table read for the whole scan (not one per SMS).
                 val learned = normalizedLearned()
 
@@ -563,8 +570,10 @@ class SmsCaptureRepository @Inject constructor(
                         val dayKey = manualKey(occurredAt, amount, kind)
                         // A last4-less parse hashes on the merchant, which can drift between releases —
                         // fall back to the coarse day|amount|kind key against rows from ANY source.
-                        val coarseKeys = if (parsed.last4 == null) anySourceKeys else manualKeys
-                        if (hash in seenHashes || dayKey in coarseKeys) {
+                        // Same for a last4 that only today's parser can read: the saved row was hashed without it.
+                        val hashMayHaveMoved = parsed.last4 == null || SmsParser.last4IsNewlyRead(body.orEmpty())
+                        val coarseKeys = if (hashMayHaveMoved) anySourceKeys else manualKeys
+                        if (hash in seenHashes || dayKey in coarseKeys || body.orEmpty().trim() in waitingTexts) {
                             skipped++
                             continue
                         }
@@ -819,7 +828,11 @@ class SmsCaptureRepository @Inject constructor(
             ),
         )
         // Full-editor confirm: the user saw + saved the note field, so it's learned (a clear clears).
-        learnMerchantCategory(merchant?.ifBlank { null } ?: p.merchant, categoryId, note, replaceNote = true, rememberNote = rememberNote)
+        // Shop box cleared: the screen says the note is not remembered, so only the category is learned.
+        learnMerchantCategory(
+            merchant?.ifBlank { null } ?: p.merchant, categoryId, note,
+            replaceNote = !merchant.isNullOrBlank(), rememberNote = rememberNote,
+        )
         pendingDao.deleteById(id)
         newId
     }
@@ -1301,6 +1314,9 @@ class SmsCaptureRepository @Inject constructor(
          *  Public because the "Silenced alerts" screen has to say how close a pattern is to going quiet —
          *  a threshold only this file knows is one the owner can only discover by tripping over it. */
         const val IGNORE_SUPPRESS_THRESHOLD = 2
+
+        /** An alert that names no shop stands for the whole bank, so it takes one more. */
+        const val IGNORE_SUPPRESS_THRESHOLD_NO_SHOP = 3
 
         /**
          * How old an alert may be and still be priced at today's exchange rate.

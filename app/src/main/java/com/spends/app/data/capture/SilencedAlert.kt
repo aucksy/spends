@@ -33,11 +33,18 @@ data class SilencedAlert(
 ) {
 
     /** True once the count has crossed the threshold — this alert is no longer posted at all. */
-    val isSilenced: Boolean get() = ignoreCount >= SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD
+    val isSilenced: Boolean get() = ignoreCount >= threshold
+
+    private val threshold: Int
+        get() {
+            val namesAShop = who.isNotBlank() && !who.equals(SenderAllowlist.lookup(sender)?.name, ignoreCase = true)
+            return if (namesAShop) SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD
+            else SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD_NO_SHOP
+        }
 
     /** How many more ignores until it goes quiet. Zero once [isSilenced]. */
     val ignoresUntilSilenced: Int
-        get() = (SmsCaptureRepository.IGNORE_SUPPRESS_THRESHOLD - ignoreCount).coerceAtLeast(0)
+        get() = (threshold - ignoreCount).coerceAtLeast(0)
 
     /** The line the owner reads: who the alerts come from, e.g. "Php*finreliable Digite". */
     fun title(): String {

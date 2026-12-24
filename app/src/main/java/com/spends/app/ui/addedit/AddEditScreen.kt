@@ -250,7 +250,9 @@ private fun AddEditForm(
         val shop = merchant.trim()
         if (!initial.isCapture || shop == tickShop) return@LaunchedEffect
         delay(300) // wait for a pause in typing
-        rememberNote = noteRememberedFor(shop)
+        val saved = noteRememberedFor(shop)
+        if (tickShop == shop) return@LaunchedEffect // tapped meanwhile: the tap wins
+        rememberNote = saved
         tickShop = shop
     }
     var occurredAt by rememberSaveable { mutableStateOf(initial.occurredAt) }

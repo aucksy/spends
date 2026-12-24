@@ -52,7 +52,9 @@ class CrashLogTest {
         val report = CrashLog.read(context)
         assertThat(report).isNotNull()
         // The exception itself, and the context needed to act on an OEM-specific fault.
-        assertThat(report).contains("boom-from-the-test")
+        // Its message is left out since 24 Dec 2026: it can quote an amount or a shop, and the screen promises none.
+        assertThat(report).doesNotContain("boom-from-the-test")
+        assertThat(report).contains("CrashLogTest")
         assertThat(report).contains("IllegalStateException")
         assertThat(report).contains("SPENDS — LAST CRASH")
         assertThat(report).contains("Android:")

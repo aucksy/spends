@@ -74,7 +74,7 @@ object SmsParser {
         val judged = if (spend) EMI_ADVERT_TAIL.replace(text, " ") else text
         val judgedLow = judged.lowercase()
         if (isOtp(judgedLow) || isPromo(judgedLow) || isEmiConversion(judgedLow, judged) || isDeclined(judgedLow) ||
-            isLimitAlert(judgedLow) || isFutureMandate(judgedLow) || isNotice(judgedLow)
+            isLimitAlert(judgedLow) || isFutureMandate(judgedLow) || isNotice(judgedLow, spend)
         ) {
             return ignored
         }
@@ -166,7 +166,7 @@ object SmsParser {
         return null // no clear direction → don't log (avoid false positives)
     }
 
-    private val creditedFromOtherAccount = Regex("\\bis credited (?:for|by|with)\\b.{0,80}\\bdebited from\\b")
+    private val creditedFromOtherAccount = Regex("\\bis credited (?:for|by|with)\\b.{0,80}\\bdebited from (?!your)")
     private val sentRe = Regex("^sent (?:rs|inr|\u20b9)")
     private val drRe = Regex("\\bdr\\.? ?(?:rs|inr|\u20b9)")
     private val crRe = Regex("\\bcr\\.? ?(?:rs|inr|\u20b9)")
@@ -210,22 +210,27 @@ object SmsParser {
      * reached the beneficiary" (the debit was already alerted, so logging it again as income is wrong twice).
      * Every line here was read as a payment in a real inbox.
      */
-    private fun isNotice(low: String): Boolean =
+    private fun isNotice(low: String, spend: Boolean): Boolean =
         NOTICES.any { it.containsMatchIn(low) } ||
+            (!spend && !low.contains("has been debited") && OFFERS.any { it.containsMatchIn(low) }) ||
             (low.contains("beneficiary") && low.containsAny("credited", "has received") && !low.contains("debited"))
 
-    private val NOTICES = listOf(
+    /** Offer words that a REAL spend can also carry in its footer, so they never reject a fresh spend. */
+    private val OFFERS = listOf(
         Regex("\\btenure\\b"),
+        Regex("\\bquick cash\\b"),
+        Regex("\\bfee waiver\\b"),
+        Regex("\\bmaintain sufficient funds\\b"),
+    )
+
+    private val NOTICES = listOf(
         Regex("\\bspend at .{2,60} in emis\\b"),
         Regex("\\be-?mandate\\b.{0,120}\\bhas been registered\\b"),
         Regex("^(?:hi,? )?verify your payment\\b"),
-        Regex("\\bquick cash\\b"),
-        Regex("\\bfee waiver\\b"),
         Regex("\\b(?:is|has been) declined\\b"),
         Regex("\\bcould not approve\\b"),
         Regex("\\bcredit limit\\b.{0,80}\\brevised\\b"),
         Regex("\\bupi pin setup\\b"),
-        Regex("\\bmaintain sufficient funds\\b"),
         Regex("\\bemi of (?:rs|inr)\\.? ?[0-9,.]+ (?:is )?due\\b"),
         Regex("\\bwe have received (?:the|your) payment via (?:neft|imps|rtgs|upi)\\b"),
     )
@@ -430,6 +435,10 @@ object SmsParser {
         // Last on purpose: only reached where nothing above matched ("A/C *1234", "AC X1234").
         Regex("\\ba/?c\\s*(?:no\\.?\\s*)?[x*]+\\s?(\\d{4,5})", RegexOption.IGNORE_CASE),
     )
+
+    /** True when only the last pattern above (added Dec 2026) reads the card or account digits in [text]. */
+    fun last4IsNewlyRead(text: String): Boolean =
+        extractLast4(text) != null && last4Patterns.dropLast(1).none { it.containsMatchIn(text) }
 
     private fun extractLast4(text: String): String? {
         for (p in last4Patterns) p.find(text)?.let { return it.groupValues[1] }

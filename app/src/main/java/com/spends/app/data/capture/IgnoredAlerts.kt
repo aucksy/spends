@@ -18,16 +18,25 @@ object IgnoredAlerts {
     const val SAME_TEXT_MILLIS: Long = 7L * 24 * 60 * 60 * 1000
     private const val MAX_KEPT = 300
 
+    /** SAME = surely the ignored alert, drop it. SIMILAR = maybe its twin, maybe a second payment: never drop. */
+    enum class Match { NONE, SAME, SIMILAR }
+
     /**
-     * Same payment as an ignored one? Equal hashes; or, when one side lost its reference number, equal
-     * ref-less hashes. Two payments that each carry their OWN reference are never treated as one.
+     * SAME only on proof: the same bank reference, or the same text within a week. A hash with no reference is
+     * just day + amount + card, and two ₹50 rides on one card share it, so that is SIMILAR: no prompt, but it
+     * goes to the review list. Two payments that each carry their OWN reference are not even similar.
      */
-    fun matches(entries: List<Entry>, hash: String, relaxedHash: String, bodyFingerprint: String, now: Long): Boolean =
-        entries.any { e ->
-            e.hash == hash || (hash == relaxedHash && e.relaxedHash == hash) ||
-                (e.hash == e.relaxedHash && relaxedHash == e.hash) ||
-                (e.bodyFingerprint == bodyFingerprint && now - e.atMillis in 0..SAME_TEXT_MILLIS)
+    fun match(entries: List<Entry>, hash: String, relaxedHash: String, bodyFingerprint: String, now: Long): Match {
+        val hasRef = hash != relaxedHash
+        var similar = false
+        for (e in entries) {
+            if (hasRef && e.hash == hash) return Match.SAME
+            if (e.bodyFingerprint == bodyFingerprint && now - e.atMillis in 0..SAME_TEXT_MILLIS) return Match.SAME
+            val savedHasRef = e.hash != e.relaxedHash
+            if (e.relaxedHash == relaxedHash && !(hasRef && savedHasRef)) similar = true
         }
+        return if (similar) Match.SIMILAR else Match.NONE
+    }
 
     internal fun encode(entries: List<Entry>): String =
         entries.takeLast(MAX_KEPT).joinToString("\n") { "${it.hash}|${it.relaxedHash}|${it.bodyFingerprint}|${it.atMillis}" }
@@ -47,8 +56,8 @@ object IgnoredAlerts {
         }
     }
 
-    fun contains(context: Context, hash: String, relaxedHash: String, body: String, now: Long = System.currentTimeMillis()): Boolean =
-        runCatching { matches(read(context), hash, relaxedHash, SmsSeen.fingerprint(body), now) }.getOrDefault(false)
+    fun find(context: Context, hash: String, relaxedHash: String, body: String, now: Long = System.currentTimeMillis()): Match =
+        runCatching { match(read(context), hash, relaxedHash, SmsSeen.fingerprint(body), now) }.getOrDefault(Match.NONE)
 
     private fun read(context: Context): List<Entry> = decode(prefs(context).getString(KEY, null))
 

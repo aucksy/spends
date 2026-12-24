@@ -37,6 +37,21 @@ class SmsParserLaunchTest {
         12_000, TxnKind.EXPENSE, null,
     )
 
+    @Test fun a_real_spend_with_an_offer_footer_is_kept() = assertTxn(
+        "VM-HDFCBK", "Rs.25,000.00 spent on HDFC Bank Card XX1234 at SAMPLE STORE on 12-Nov-26. Convert to EMI, choose tenure in the app.",
+        2_500_000, TxnKind.EXPENSE, "sample store",
+    )
+
+    @Test fun money_sent_to_another_account_stays_an_expense() {
+        val p = parse("VM-HDFCBK", "A/c XX9999 is credited for Rs.500.00 and debited from your HDFC Bank a/c XX1234 on 12-Nov-26")
+        assertThat(p.kind).isEqualTo(TxnKind.EXPENSE)
+    }
+
+    @Test fun only_a_new_way_to_read_the_digits_counts_as_new() {
+        assertThat(SmsParser.last4IsNewlyRead("Sent Rs.250.00 From HDFC Bank A/C *1234 To X")).isTrue()
+        assertThat(SmsParser.last4IsNewlyRead("spent on Card XX1234 at X")).isFalse()
+    }
+
     @Test fun a_loan_offer_is_not_a_payment() {
         val p = parse("VM-HDFCBK", "Get a pre-approved personal loan of Rs.5,00,000 credited to your HDFC Bank A/c in 10 seconds. Apply now: example.com T&C")
         assertThat(p.result).isNotEqualTo(SmsParser.Result.TRANSACTION)

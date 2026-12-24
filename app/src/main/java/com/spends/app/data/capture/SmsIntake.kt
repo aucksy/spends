@@ -57,13 +57,15 @@ class SmsIntake @Inject constructor(
             return
         }
         // Already ignored by the user: never ask again and never queue it. Checked before everything else.
-        if (capture.wasIgnored(preview, body)) {
+        val ignored = capture.ignoredBefore(preview, body)
+        if (ignored == IgnoredAlerts.Match.SAME) {
             record(LastAlertLog.Reason.YOU_IGNORED_IT, sender)
             return
         }
         // #7: if the user has ignored this exact pattern enough times, stop nagging — drop it
         // silently into the review queue instead, so it's reviewable but never lost.
-        if (capture.isPatternSuppressed(sender, body, receivedAt)) {
+        // A near match of an ignored alert goes the same quiet way: it may be a second, real payment.
+        if (ignored == IgnoredAlerts.Match.SIMILAR || capture.isPatternSuppressed(sender, body, receivedAt)) {
             val queued = capture.queueForReview(sender, body, receivedAt)
             record(if (queued != null) LastAlertLog.Reason.ADDED_TO_REVIEW else LastAlertLog.Reason.ALREADY_IN_SPENDS, sender)
         } else if (capture.isKnownHash(preview.dedupeHash)) {
