@@ -14,6 +14,8 @@ editing a rule with "all, incl. past" does not turn old expenses into income; se
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.
+Release steps (check added 24 Dec 2026, his yes: "Add the check"): put his quote on the version's line below ("Owner said "Release" on
+<date>, <time>"), commit, CI green, commit on main, tag locally, `python scripts/ci/release_preflight.py <commit>`, then push the tag by name.
 (nothing waiting)
 
 ## Current release
