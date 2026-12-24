@@ -3,6 +3,22 @@
 Live state pointer. Update this at every phase/release boundary. Read `CONTEXT.md` first
 for how the project works.
 
+## In progress: launch readiness (24 Dec 2026, branch `land/launch-readiness`)
+Chat compacts at 40% now; after it, read these notes before saying we never discussed or he never approved something.
+Owner, 24 Dec 2026: "Get this Spends app ready for launch.. Audit - fix any issues - improve in anyway", then "take full
+ownership and take all decisions". That is NOT a release word: no version bump, no tag, no merge that ships, until he says "release".
+Causes found (measured on his local SMS backup, 6,232 detected payments; the backup stays on this laptop):
+- **Remember-note tick missing on Review & add**: the tick needs a shop name, and 3,245 of 6,232 alerts gave none (IDFC
+  "NAME credited", "Axis Card ... Snapay Avl Lmt", OneCard, SBI e-mandate). Fix: read those names; show the tick on every
+  capture; follow the shop box when it is typed or changed.
+- **Ignore comes back**: (a) nothing stored that one alert was ignored; the repost guard is memory only, so after the phone
+  stops Spends the same chat repost asks again; (b) three ignores needed, counted per exact raw shop text and sender header.
+  Fix: `IgnoredAlerts` (saved), tidy shop key + institution, silence at 2, new "Always ignore" button when a shop is known.
+- **SMS**: 95 real ICICI card spends dropped as adverts ("missed call" in the EMI footer). Many big Indian banks not in the
+  sender list (Kotak, SBI account, BOB, Canara, Union ...). IndusInd EMI reminders counted as spends.
+Check any parser change old-vs-new on the backup: no amount or direction may move on a real alert.
+Two read-only audit helpers (money/data, privacy/policy/first use) started 24 Dec; their finds are fixed on this branch.
+
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.
