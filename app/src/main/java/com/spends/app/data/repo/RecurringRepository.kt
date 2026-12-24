@@ -101,7 +101,8 @@ class RecurringRepository @Inject constructor(
     suspend fun update(id: Long, input: RecurringInput, applyToPast: Boolean = false) {
         val existing = dao.getById(id) ?: return
         val now = DateUtils.nowMillis()
-        val startLocal = DateUtils.toLocalDate(input.startDate)
+        // An untouched start date keeps the rule's own day, even when edited in another time zone.
+        val startLocal = if (input.startDate == existing.startDate) startDay(existing) else DateUtils.toLocalDate(input.startDate)
         val interval = input.intervalCount.coerceAtLeast(1)
         val anchor = RecurrenceMath.anchorFor(input.frequency, startLocal)
         // Editing must NOT backfill: roll the schedule forward to the first occurrence on/after today
@@ -109,7 +110,7 @@ class RecurringRepository @Inject constructor(
         var nextRun = firstRunOnOrAfter(startLocal, DateUtils.toLocalDate(now), input.frequency, interval, anchor)
         // Today's entry may already be in the book. Rolling back onto it would add it a second time (with the
         // new amount), so step past the last day this rule really ran.
-        val lastRun = existing.lastRunAt?.let(::ruleDay)
+        val lastRun = existing.lastRunAt?.let { ruleDay(existing, it) }
         while (lastRun != null && !nextRun.isAfter(lastRun)) {
             nextRun = RecurrenceMath.nextDate(nextRun, input.frequency, interval, anchor)
         }
@@ -150,14 +151,15 @@ class RecurringRepository @Inject constructor(
 
     /**
      * Pause or resume. Resuming carries on from today: the months it was paused are NOT added, because the
-     * user paused the rule precisely so they would not be.
+     * user paused the rule precisely so they would not be. A rule with a set number of payments keeps its
+     * end date (an EMI ends when it ends), so the paused ones are skipped, not moved to the end.
      */
     suspend fun setActive(id: Long, active: Boolean) = db.withTransaction {
         val now = DateUtils.nowMillis()
         val rule = dao.getById(id)
         if (active && rule != null && !rule.active) {
             val next = firstRunOnOrAfter(
-                ruleDay(rule.nextRunAt), DateUtils.toLocalDate(now), rule.frequency, rule.intervalCount, rule.anchorDay,
+                ruleDay(rule, rule.nextRunAt), DateUtils.toLocalDate(now), rule.frequency, rule.intervalCount, rule.anchorDay,
             )
             dao.update(rule.copy(active = true, nextRunAt = DateUtils.startOfDayMillis(next), updatedAt = now))
         } else {
@@ -193,7 +195,7 @@ class RecurringRepository @Inject constructor(
                 // its Edit button would open an empty editor.
                 val fromThisRule = mutableListOf<MaterializedTxn>()
                 db.withTransaction {
-                    var date = ruleDay(rule.nextRunAt)
+                    var date = ruleDay(rule, rule.nextRunAt)
                     var last = rule.lastRunAt
                     var guard = 0
                     // For a capped rule (#8), the last allowed date is the Nth occurrence from the start; we
@@ -253,13 +255,19 @@ class RecurringRepository @Inject constructor(
     /**
      * The calendar day a stored run time stands for. It is saved as midnight where the phone was that day, so
      * after flying west the same instant reads as 11 PM the day BEFORE, and the entry landed a day early (and,
-     * for monthly rules, twice). Half a day added gives the right day in any zone up to 12 hours away.
+     * for monthly rules, twice). Just under half a day added puts it back (just under, because very old rules
+     * were saved at noon); the anchor settles trips longer than 12 zones.
      */
-    private fun ruleDay(millis: Long): LocalDate = DateUtils.toLocalDate(millis + 12L * 60 * 60 * 1000)
+    private fun ruleDay(rule: RecurringRuleEntity, millis: Long): LocalDate =
+        RecurrenceMath.snapToAnchor(DateUtils.toLocalDate(millis + 719L * 60 * 1000), rule.frequency, rule.anchorDay)
+
+    /** The start keeps its time of day, so it is read as it is and then settled by the anchor. */
+    private fun startDay(rule: RecurringRuleEntity): LocalDate =
+        RecurrenceMath.snapToAnchor(DateUtils.toLocalDate(rule.startDate), rule.frequency, rule.anchorDay)
 
     /** The date of a capped rule's FINAL (Nth) occurrence = its start stepped (N-1) times by the cadence. */
     private fun nthOccurrenceDate(rule: RecurringRuleEntity): LocalDate {
-        var d = DateUtils.toLocalDate(rule.startDate)
+        var d = startDay(rule)
         repeat((rule.occurrenceLimit - 1).coerceAtLeast(0)) {
             d = RecurrenceMath.nextDate(d, rule.frequency, rule.intervalCount, rule.anchorDay)
         }

@@ -4,8 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import com.spends.app.core.CrashLog
 import com.spends.app.core.calc.CalculatorEngine
 import com.spends.app.core.time.DateUtils
+import com.spends.app.core.time.RecurrenceMath
 import com.spends.app.data.importer.GenericAdapter
 import com.spends.app.data.importer.SheetGrid
+import com.spends.app.domain.model.RecurrenceFreq
 import com.spends.app.domain.model.TxnKind
 import java.time.LocalDate
 import org.junit.Test
@@ -52,5 +54,28 @@ class LaunchMoneyTest {
         assertThat(t).contains("Caused by: java.lang.RuntimeException")
         assertThat(t).doesNotContain("Sample Cafe")
         assertThat(t).doesNotContain("secret")
+    }
+
+    @Test fun a_value_date_is_never_the_amount() {
+        val day = (LocalDate.of(2026, 11, 12).toEpochDay() + 25569).toDouble()
+        for (header in listOf("Value Date", "Value Dt")) {
+            val r = GenericAdapter.parse(
+                SheetGrid("S", listOf(listOf("Txn Date", header, "Description", "Debit", "Credit"), listOf(day, day, "Sample Cafe", 250.0, null))),
+            )
+            assertThat(r.transactions.single().amountMinor).isEqualTo(25_000L)
+            assertThat(r.transactions.single().kind).isEqualTo(TxnKind.EXPENSE)
+            assertThat(r.isSpendsExport).isFalse()
+        }
+    }
+
+    @Test fun a_rule_keeps_its_day_in_any_time_zone() {
+        fun d(m: Int, day: Int) = LocalDate.of(2026, m, day)
+        fun snap(read: LocalDate, anchor: Int, f: RecurrenceFreq = RecurrenceFreq.MONTHLY) = RecurrenceMath.snapToAnchor(read, f, anchor)
+        assertThat(snap(d(3, 31), 1)).isEqualTo(d(4, 1)) // read a day early
+        assertThat(snap(d(4, 6), 5)).isEqualTo(d(4, 5)) // read a day late
+        assertThat(snap(d(2, 28), 31)).isEqualTo(d(2, 28)) // short month
+        assertThat(snap(d(5, 1), 31)).isEqualTo(d(4, 30))
+        assertThat(snap(d(12, 22), 1, RecurrenceFreq.WEEKLY)).isEqualTo(d(12, 21)) // Monday
+        assertThat(snap(d(12, 22), 22, RecurrenceFreq.DAILY)).isEqualTo(d(12, 22))
     }
 }

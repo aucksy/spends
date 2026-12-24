@@ -21,29 +21,29 @@ Two read-only audit helpers (money/data, privacy/policy/first use) started 24 De
 
 Python port of old and new parser + diff: scratchpad `w/` (sp.py, new.py, diff.py). Result: 95 spends recovered, 1,018 more shop
 names, 0 changes to amount, direction, last4 or ref.
-**Money audit finds to fix on this branch** (helper report, 24 Dec): 1 rule edited on its due day posts twice
-(RecurringRepository.update); 2 un-pausing a rule posts all missed months (setActive); 3 travelling west double-posts (nextRunAt is
-local midnight); 4 long amount crashes (CalculatorEngine.toPositiveMinor/longValueExact, QuickAddSheet currentMinor, CalculatorKeypad
-131); 5 deleting a category a rule/pending row uses kills the rule silently (CategoryRepository ~100: archive instead); 6 Excel
-import: numeric dates and Spends' own export refused (GenericAdapter 51/103), re-import must not double; 7 Smart Cycle
-carry-forward loses the first part-cycle (TransactionsViewModel.buildStateSmartCard + SummaryWidget); 8 failed auto backup not
-retried (BackupWorker slot); 9 currency sign wrong from cold start (RecurringAlarmReceiver, QuickAddActivity, capture);
-10 restore forgets followSalaryDate / salaryDayPending; 11 US dates in import; 12 updateRecurringPast ignores kind change.
-
-
-**Second audit list (privacy, Play policy, first use), 24 Dec 2026** - Ignore + remember-note code is written, not yet compiled.
-Owner words, 24 Dec: "take full ownership and take all decisions .."
-1. Phone's own Google backup uploads the database (raw SMS text) and saved settings: switch it off in both backup files.
-2. Privacy page (docs/index.html) does not say Spends reads other apps' notifications; its top box is wrong about AI.
-3. Listing claims balances and due dates: false. 4. Privacy page + DATA_SAFETY say Drive backups can be deleted in the app: false.
-5. Battery step shown after SMS is declined. 6. SMS disclosure wording is wrong in four places (OnboardingScreen).
-7. Huge amount crash. 8. Rotation loses the add sheet (HomeScreen showQuickAdd). 9. Denied SMS = dead end, needs "Open settings".
-10. Notification permission never asked for manual-only users with a repeating entry. 11. Wrong words: CurrencySettings, App lock, "paste it into chat", listing omits Anthropic. 12. CrashLog saves exception messages.
+**State 24 Dec, late morning:** all code is written and reviewed once by two fresh helpers; their finds are fixed. Left: green
+cloud run on the branch, look at the pictures (04, 08), move main to the tested commit, then his word "release".
+Never released by me. Privacy page (docs/index.html) must be put live WITH the release (Worker `spends-privacy`).
+Not done on purpose: importing Spends' own export drops the second note and split parts; a paused fixed-count rule keeps its end date;
+editing a rule with "all, incl. past" does not turn old expenses into income; settings do not move phone to phone (older).
 
 ## Waiting for release
 Owner rule (1 Nov 2026): never bump the version or tag on your own. Push changes to main, list each one here
 in plain words, and ASK him "Release now?". He decides.
-(nothing waiting)
+Launch-readiness batch (24 Dec 2026, on `land/launch-readiness` until the cloud run is green):
+- **Ignore works.** An ignored alert never asks again. Ignore a shop twice, or tap the new "Always ignore" button once, and Spends
+  stops asking about it; its payments wait quietly in the review list. Undo: Settings > Silenced alerts. A payment that only looks
+  like an ignored one goes to the review list, never lost.
+- **"Remember this note" is always on Review & add**, also when the bank names no shop, and follows the shop name typed.
+- **SMS reading:** 95 real card spends in his inbox were missed, now found; about 1,000 more shop names; about 86 adverts and
+  notices no longer look like payments; about 20 more Indian bank senders (some names from my own knowledge, not checked on a phone).
+- **Money fixes:** repeating entries never post twice or for paused months; long amounts do not crash; deleting a category does not stop
+  a repeating entry; Excel dates, bank statements and Spends' own export import; Smart Cycle carries the first part-month;
+  a failed automatic backup tries again; the right currency sign in alerts.
+- **Privacy:** the phone's own Google backup no longer gets any Spends data (bank texts were in it). A new phone needs Spends' own
+  backup or a direct phone-to-phone copy. Privacy page, store text and first-use words now say what the app really does.
+- **First use:** no battery question without SMS; a blocked SMS permission shows "Open settings"; repeating entries ask for
+  notifications; turning the phone keeps a half-typed entry; old "App lock" line removed.
 
 ## Current release
 - **v1.77.0** — versionCode **96**. Owner said "Release" on 18 Nov 2026, 10:46 IST.

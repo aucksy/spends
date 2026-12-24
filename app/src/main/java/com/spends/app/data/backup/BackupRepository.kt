@@ -224,12 +224,13 @@ class BackupRepository @Inject constructor(
     // ---- Drive operations (token supplied by the caller) ----
 
     /** Upload a fresh (encrypted) snapshot to the "Spends Backup" folder, validate, prune by [BackupRetention]. */
-    suspend fun backupNow(token: String): Long = driveMutex.withLock {
+    suspend fun backupNow(token: String, onUploaded: () -> Unit = {}): Long = driveMutex.withLock {
         val folderId = driveClient.ensureBackupFolder(token)
         val snapshot = buildSnapshot()
         val bytes = backupBytesFor(snapshot)
         val name = BackupCodec.FILE_NAME_PREFIX + stamp(snapshot.createdAt) + BackupCodec.ENCRYPTED_EXTENSION
         val fileId = driveClient.create(token, name, bytes, folderId)
+        onUploaded()
         // Validate: re-download + decode (cheap guard against truncation).
         decodeAny(driveClient.download(token, fileId))
         runCatching { prune(token, folderId) }

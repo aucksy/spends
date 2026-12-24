@@ -37,6 +37,20 @@ object RecurrenceMath {
         else -> start.dayOfMonth
     }
 
+    /**
+     * The calendar day a saved instant stands for, when it was saved in another time zone. The instant can
+     * read as the day before or after; the rule's own anchor (the 5th, or Monday) says which one is right.
+     * With no anchor match (a daily rule) [read] stands.
+     */
+    fun snapToAnchor(read: LocalDate, freq: RecurrenceFreq, anchorDay: Int): LocalDate {
+        fun fits(d: LocalDate) = when (freq) {
+            RecurrenceFreq.DAILY -> true
+            RecurrenceFreq.WEEKLY -> d.dayOfWeek.value == anchorDay
+            else -> d.dayOfMonth == anchorDay.coerceIn(1, d.lengthOfMonth())
+        }
+        return listOf(read, read.minusDays(1), read.plusDays(1)).firstOrNull(::fits) ?: read
+    }
+
     /** A short human description, e.g. "Every month on the 5th" / "Every 2 weeks on Mon". */
     fun describe(freq: RecurrenceFreq, interval: Int, anchorDay: Int): String {
         val n = interval.coerceAtLeast(1)

@@ -83,9 +83,9 @@
   <h3>Notifications from other apps (optional, off by default)</h3>
   <p>Some banks send alerts as RCS chats or Truecaller messages instead of SMS. If you turn on notification
   detection and give Spends "Notification access" in Android Settings, Spends reads the notifications of the
-  messaging apps <strong>you tick</strong> (such as Google Messages, Truecaller or your phone's own SMS app) to find
-  bank and card transaction alerts. Android's permission covers all notifications, but Spends ignores every app
-  you have not ticked. This happens entirely on your phone. <strong>The content is never sent to us or to anyone
+  messaging apps in its list to find bank and card transaction alerts. Google Messages, Truecaller and Samsung
+  Messages start ticked in that list; <strong>you can untick any of them</strong> or tick your phone's own SMS app. Android's permission covers all notifications, but Spends ignores every app
+  that is not ticked. This happens entirely on your phone. <strong>The content is never sent to us or to anyone
   else</strong>, and is never used for advertising. You can turn it off in Spends or in Android Settings at any time.</p>
 
   <h3>Message text kept on your phone</h3>
@@ -146,7 +146,7 @@
   <table>
     <tr><th>Permission</th><th>Why</th></tr>
     <tr><td>Read / Receive SMS</td><td>Detect bank transaction alerts on-device to auto-fill expenses (optional).</td></tr>
-    <tr><td>Notification access</td><td>Optional, off by default. Find bank alerts that arrive as RCS or Truecaller messages, only in the apps you tick.</td></tr>
+    <tr><td>Notification access</td><td>Optional, off by default. Find bank alerts that arrive as RCS or Truecaller messages, only in the apps that are ticked in Spends.</td></tr>
     <tr><td>Notifications</td><td>Alert you to add a detected spend; daily recurring reminder.</td></tr>
     <tr><td>Exact alarm</td><td>Fire your daily reminder at the exact time you chose.</td></tr>
     <tr><td>Run at startup</td><td>Re-arm your reminder after the phone restarts.</td></tr>

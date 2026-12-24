@@ -50,7 +50,10 @@ object GenericAdapter {
             keys.any { h.contains(it) } && (avoid == null || !h.contains(avoid))
         }
         fun startsWith(vararg keys: String) = lower.indexOfFirst { h -> keys.any { h.startsWith(it) } }
-        val amount = find("amount", "amt", "value")
+        // Never "Value Date" / "Value Dt": with real Excel dates that column reads as ₹46,000 a row.
+        val amount = lower.indexOfFirst { h ->
+            listOf("amount", "amt", "value").any { h.contains(it) } && !h.contains("date") && !Regex("\\bdt\\b").containsMatchIn(h)
+        }
         return Mapping(
             headerRow = headerRow,
             date = find("date", "when"),
