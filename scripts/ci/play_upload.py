@@ -42,7 +42,7 @@ def fail(msg):
 def notes_for(text, version):
     """The notes in play/whatsnew.txt when it is for `version`, else None. Whole lines, <= 500 chars. PURE."""
     lines = text.replace("\r\n", "\n").split("\n")
-    if not lines or lines[0].strip() != f"version: {version}":
+    if not lines or lines[0].strip().lower() != f"version: {version}".lower():
         return None
     out = []
     for line in (l.rstrip() for l in lines[1:]):
